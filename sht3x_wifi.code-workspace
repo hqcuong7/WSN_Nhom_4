@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "name": "SHT3x Node (ESP32-C6)", "path": "sensor_node" },
+    { "name": "Gateway (DOIT ESP32)", "path": "gateway" },
+    { "name": "Common", "path": "common" }
+  ],
+  "extensions": {
+    "recommendations": ["espressif.esp-idf-extension"]
+  }
+}
