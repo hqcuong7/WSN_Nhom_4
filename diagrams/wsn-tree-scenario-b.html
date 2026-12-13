@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kịch bản B: Tree Hỗn Hợp 1-Hop &amp; 2-Hop · WSN EE4552</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">TREE · KỊCH BẢN B · HỖN HỢP 1-HOP &amp; 2-HOP (EE4552)</p>
+    <h1>Sơ đồ khối mạng Tree hỗn hợp: 1 ← {1.1 ← 1.1.1, 1.2}</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wsn-tree-scenario-b-title wsn-tree-scenario-b-desc">
+        <title id="wsn-tree-scenario-b-title">Sơ đồ Tree hỗn hợp: 1 &lt;- {1.1 &lt;- 1.1.1, 1.2}</title>
+        <desc id="wsn-tree-scenario-b-desc">Mạng cảm biến cây bất đối xứng kết hợp nhánh 2-hop (1.1.1 qua Relay 1.1 về Gateway 1) và nhánh 1-hop trực tiếp (1.2 về Gateway 1) để đối chứng hiệu năng.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/>
+          </pattern>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+        <!-- Tier eyebrows (left margin) -->
+        <text x="36" y="100" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.16em">TIER 0 · ROOT</text>
+        <text x="36" y="114" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace">192.168.4.0/24</text>
+
+        <text x="36" y="272" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.16em">TIER 1 · 1-HOP</text>
+        <text x="36" y="286" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace">RELAY + NODE</text>
+
+        <text x="36" y="440" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.16em">TIER 2 · 2-HOP</text>
+        <text x="36" y="454" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace">192.168.5.0/24</text>
+
+        <!-- Connectors drawn FIRST (behind nodes), orthogonal only -->
+        <!-- 1.1.1 -> Relay 1.1 (straight vertical x=332) -->
+        <line x1="332" y1="408" x2="332" y2="320" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- Relay 1.1 -> GW 1 (left fan attach x=448) -->
+        <path d="M 332 236 L 332 192 Q 332 184 340 184 L 440 184 Q 448 184 448 176 L 448 140" fill="none" stroke="#bf4520" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+        <!-- Node 1.2 -> GW 1 (right fan attach x=532) -->
+        <path d="M 652 236 L 652 192 Q 652 184 644 184 L 540 184 Q 532 184 532 176 L 532 140" fill="none" stroke="#4f5d75" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <!-- GW 1 -> PC Dashboard (horizontal y=100) -->
+        <line x1="604" y1="100" x2="712" y2="100" stroke="#2e5aa8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+
+        <!-- Arrow labels (opaque paper mask, >= 8px gap from stroke, <= 14 chars) -->
+        <rect x="344" y="356" width="96" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="392" y="367" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" text-anchor="middle">HOP 1 · CH 6</text>
+
+        <rect x="216" y="196" width="104" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="268" y="207" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" text-anchor="middle">2-HOP · :5000</text>
+
+        <rect x="664" y="196" width="104" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="716" y="207" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" text-anchor="middle">1-HOP · :5000</text>
+
+        <rect x="616" y="76" width="84" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="658" y="87" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.06em" text-anchor="middle">UDP + UART</text>
+
+        <!-- Tier 0: Gateway GW (ID 1 = 0x00) -->
+        <rect x="376" y="60" width="228" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="376" y="60" width="228" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.2"/>
+        <rect x="384" y="68" width="64" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="416" y="77" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GW · 0x00</text>
+        <text x="490" y="98" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Gateway · ID 1 (Root)</text>
+        <text x="490" y="114" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32 DevKit V1 · SoftAP Ch 6</text>
+        <text x="490" y="128" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">WSN-GW · 192.168.4.1 :5000</text>
+
+        <!-- Tier 0: PC Dashboard -->
+        <rect x="712" y="60" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="712" y="60" width="204" height="80" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1"/>
+        <rect x="720" y="68" width="52" height="12" rx="2" fill="transparent" stroke="rgba(46,90,168,0.45)" stroke-width="0.8"/>
+        <text x="746" y="77" fill="#2e5aa8" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PC · UI</text>
+        <text x="814" y="98" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Web Dashboard</text>
+        <text x="814" y="114" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">UDP :5001 · UART 115200</text>
+        <text x="814" y="128" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Compare 1-hop vs 2-hop</text>
+
+        <!-- Tier 1 Left: Relay R (ID 1.1 = 0x10) — CORAL FOCAL -->
+        <rect x="216" y="236" width="232" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="216" y="236" width="232" height="84" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="224" y="244" width="76" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="262" y="253" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RELAY · 0x10</text>
+        <text x="332" y="274" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Relay + SHT30 · ID 1.1</text>
+        <text x="332" y="290" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-GW (192.168.4.x)</text>
+        <text x="332" y="304" fill="#bf4520" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">AP: WSN-RELAY-1 (192.168.5.1)</text>
+        <text x="332" y="315" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Self 1-hop · Fwd 1.1.1 (2-hop)</text>
+
+        <!-- Tier 1 Right: Direct Node N2 (ID 1.2 = 0x20, 1-hop) -->
+        <rect x="536" y="236" width="232" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="536" y="236" width="232" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="544" y="244" width="68" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="578" y="253" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">NODE · 0x20</text>
+        <text x="652" y="274" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor N2 · ID 1.2 (1-hop)</text>
+        <text x="652" y="290" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30 · STA Ch 6</text>
+        <text x="652" y="304" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">WSN-GW · 192.168.4.x -&gt; :5000</text>
+        <text x="652" y="315" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Cùng phòng / LOS trực tiếp GW</text>
+
+        <!-- Tier 2 Left: Leaf N1 (ID 1.1.1 = 0x11, 2-hop) -->
+        <rect x="216" y="408" width="232" height="76" rx="6" fill="#f5f5f5"/>
+        <rect x="216" y="408" width="232" height="76" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.9"/>
+        <rect x="224" y="416" width="68" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="258" y="425" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LEAF · 0x11</text>
+        <text x="332" y="446" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor N1 · ID 1.1.1 (2-hop)</text>
+        <text x="332" y="462" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30 · STA Ch 6</text>
+        <text x="332" y="476" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x -&gt; 192.168.5.1:5000</text>
+
+        <!-- Tier 2 Right: Wall obstacle callout box -->
+        <rect x="536" y="408" width="232" height="76" rx="6" fill="#f5f5f5"/>
+        <rect x="536" y="408" width="232" height="76" rx="6" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="5,4"/>
+        <rect x="544" y="416" width="60" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="574" y="425" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">VẬT CẢN</text>
+        <text x="652" y="446" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tường bê tông chắn vùng xa</text>
+        <text x="652" y="462" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">1.1.1 khuất tường -&gt; qua Relay 1.1</text>
+        <text x="652" y="476" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">1.2 gần GW -&gt; đối chứng 1-hop</text>
+
+        <!-- Legend strip -->
+        <line x1="36" y1="520" x2="924" y2="520" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="36" y="538" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="36" y="552" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="56" y="560" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Root GW (1) &amp; Node 1-hop (1.2)</text>
+
+        <rect x="256" y="552" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="276" y="560" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Relay trung gian (1.1 · APSTA)</text>
+
+        <rect x="468" y="552" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.9"/>
+        <text x="488" y="560" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Nút lá 2-hop (1.1.1)</text>
+
+        <rect x="628" y="552" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="3,2"/>
+        <text x="648" y="560" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Tường bê tông (vùng khuất)</text>
+
+        <text x="36" y="582" fill="#5a6580" font-size="8.5" font-family="'Geist Mono', monospace">Tree hỗn hợp: Nhánh 2-hop (1.1.1 -&gt; 1.1 -&gt; 1) song song nhánh 1-hop (1.2 -&gt; 1) · Ch 6 · UDP :5000</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

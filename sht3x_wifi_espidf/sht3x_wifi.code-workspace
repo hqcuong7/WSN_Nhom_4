@@ -2,6 +2,7 @@
   "folders": [
     { "name": "SHT3x Node (ESP32-C6)", "path": "sensor_node" },
     { "name": "Gateway (DOIT ESP32)", "path": "gateway" },
+    { "name": "Dashboard (Python)", "path": "dashboard" },
     { "name": "Common", "path": "common" }
   ],
   "extensions": {

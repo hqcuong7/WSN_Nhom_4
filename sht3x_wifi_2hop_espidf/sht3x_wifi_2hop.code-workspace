@@ -1,0 +1,12 @@
+{
+  "folders": [
+    { "name": "Sensor Node N1/N2 (ESP32-C6)", "path": "sensor_node" },
+    { "name": "Relay Node R (ESP32-C6)", "path": "relay_node" },
+    { "name": "Gateway GW (DOIT ESP32)", "path": "gateway" },
+    { "name": "Dashboard (Python)", "path": "dashboard" },
+    { "name": "Common", "path": "common" }
+  ],
+  "extensions": {
+    "recommendations": ["espressif.esp-idf-extension"]
+  }
+}

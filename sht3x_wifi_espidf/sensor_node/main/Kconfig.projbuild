@@ -1,0 +1,35 @@
+menu "WSN 1-Hop Node Configuration"
+
+config WSN_NODE_INDEX
+    int "Node index X for logic address 1.X (1..15)"
+    range 1 15
+    default 1
+    help
+        Index X in hierarchical logic address 1.X (e.g., 1 -> 1.1 [0x10], 2 -> 1.2 [0x20]).
+
+config WSN_SAMPLE_PERIOD_MS
+    int "Sampling and transmit period (ms)"
+    range 500 300000
+    default 10000
+    help
+        Interval between sensor reads and UDP transmissions in milliseconds.
+
+config WSN_TEST_TX_COUNT
+    int "Total TX packets M (0 = continuous, >0 = stop after M packets)"
+    range 0 10000
+    default 100
+    help
+        Number of packets M to send in a test run (e.g. 100 for T2).
+        When count_tx reaches 0, the node sends a STOP packet to Gateway
+        so Gateway computes PLR/PDR, RSSI, and RTT automatically.
+        Set to 0 for continuous monitoring without stopping.
+
+config WSN_MAX_RETRIES
+    int "Maximum retries on ACK timeout (0 = raw link PLR test)"
+    range 0 5
+    default 0
+    help
+        Number of retransmissions when no ACK is received.
+        Use 0 for raw link PLR/PDR measurement (1 TX = 1 packet).
+
+endmenu

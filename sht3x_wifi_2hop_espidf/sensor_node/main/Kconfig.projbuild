@@ -1,0 +1,42 @@
+menu "WSN 2-Hop Leaf Node Configuration"
+
+config WSN_PARENT_RELAY_INDEX
+    int "Parent Relay index X for logic address 1.X.Y (1..15)"
+    range 1 15
+    default 1
+    help
+        Parent relay index X (default 1 -> under Relay 1.1).
+
+config WSN_LEAF_INDEX
+    int "Leaf index Y for logic address 1.X.Y (1..15)"
+    range 1 15
+    default 1
+    help
+        Leaf index Y under parent relay (e.g., 1 -> 1.1.1 [0x11] for N1, 2 -> 1.1.2 [0x12] for N2).
+
+config WSN_SAMPLE_PERIOD_MS
+    int "Sampling and transmit period (ms)"
+    range 500 300000
+    default 10000
+    help
+        Interval between sensor reads and UDP transmissions in milliseconds.
+
+config WSN_TEST_TX_COUNT
+    int "Total TX packets M (0 = continuous, >0 = stop after M packets)"
+    range 0 10000
+    default 100
+    help
+        Number of packets M to send in a test run (e.g. 100 for T3/T4/T5).
+        When count_tx reaches 0, the node sends STOP through Relay to Gateway
+        so Gateway computes PLR/PDR, RSSI, and RTT automatically.
+        Set to 0 for continuous monitoring.
+
+config WSN_MAX_RETRIES
+    int "Maximum retries on ACK timeout (0 = raw link PLR test)"
+    range 0 5
+    default 0
+    help
+        Number of retransmissions when no end-to-end ACK is received.
+        Use 0 for raw link PLR/PDR measurement (1 TX = 1 packet).
+
+endmenu

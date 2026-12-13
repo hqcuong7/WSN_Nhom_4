@@ -1,0 +1,25 @@
+menu "WSN 2-Hop Relay Configuration"
+
+config WSN_RELAY_INDEX
+    int "Relay index X for logic address 1.X (1..15)"
+    range 1 15
+    default 1
+    help
+        Index X in hierarchical logic address 1.X (default 1 -> "1.1" [0x10]).
+        Only child nodes with logic address 1.X.Y are accepted by this relay.
+
+config WSN_SAMPLE_PERIOD_MS
+    int "Local SHT30 sampling period (ms)"
+    range 1000 300000
+    default 10000
+    help
+        Interval between local sensor reads on the relay node.
+
+config WSN_MAX_RETRIES
+    int "Maximum retries for relay self-packets"
+    range 0 5
+    default 2
+    help
+        Number of retransmissions for the relay's own 1-hop sensor packets.
+
+endmenu
