@@ -1,0 +1,6 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-13 18:42:34.883,0.04,T4_1node,INFO,SYS,"Bắt đầu phiên đo 'T4_1node' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-13 18:42:39.512,4.67,T4_1node,INFO,1.1,[SIM T6] Đã CẮM LẠI nguồn Relay 1.1 — chờ khôi phục tuyến 2-hop...
+2026-12-13 18:43:22.825,47.98,T4_1node,SUMMARY,1.1,"GW_SUMMARY 1.1: M=50, RX=22, PDR=44.0%, PLR=56.0%, RTT_avg=9.5ms, RSSI_avg=-56dBm"
+2026-12-13 18:43:22.829,47.98,T4_1node,SUMMARY,1.1.1,"GW_SUMMARY 1.1.1: M=50, RX=22, PDR=44.0%, PLR=56.0%, RTT_avg=18.2ms, RSSI_avg=-65dBm"
+2026-12-13 18:43:22.832,47.99,T4_1node,SUMMARY,1.1.2,"GW_SUMMARY 1.1.2: M=50, RX=21, PDR=42.0%, PLR=58.0%, RTT_avg=20.6ms, RSSI_avg=-69dBm"

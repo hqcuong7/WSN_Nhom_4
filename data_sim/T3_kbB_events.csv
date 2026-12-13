@@ -1,0 +1,2 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-13 18:42:12.414,0.0,T3_kbB,INFO,SYS,"Bắt đầu phiên đo 'T3_kbB' (M=50, NODE_OFFLINE_S=20.0s)"
