@@ -1,0 +1,10 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-13 18:43:36.633,0.0,T4_2node,INFO,SYS,"Bắt đầu phiên đo 'T4_2node' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-13 18:44:23.751,47.12,T4_2node,WARN,1.1,[SIM T6] Đã NGẮT nguồn Relay 1.1 — chờ cảnh báo OFFLINE (< 30s)...
+2026-12-13 18:44:43.067,66.44,T4_2node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-13 18:44:43.069,66.44,T4_2node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-13 18:44:43.091,66.46,T4_2node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-13 18:44:54.994,78.36,T4_2node,INFO,1.1,[SIM T6] Đã CẮM LẠI nguồn Relay 1.1 — chờ khôi phục tuyến 2-hop...
+2026-12-13 18:44:56.897,80.27,T4_2node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=81; thời gian phục hồi/gián đoạn: 1.9s)
+2026-12-13 18:44:56.899,80.27,T4_2node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=81; thời gian phục hồi/gián đoạn: 1.9s)
+2026-12-13 18:44:56.900,80.27,T4_2node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=81; thời gian phục hồi/gián đoạn: 1.9s)

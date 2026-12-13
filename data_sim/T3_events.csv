@@ -1,0 +1,4 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-13 18:40:10.399,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-13 18:41:09.936,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-13 18:42:06.477,56.54,T3,WARN,1.1,[SIM T6] Đã NGẮT nguồn Relay 1.1 — chờ cảnh báo OFFLINE (< 30s)...
