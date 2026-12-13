@@ -1,0 +1,11 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-14 01:54:20.913,0.0,T3_new,INFO,SYS,"Bắt đầu phiên đo 'T3_new' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-14 01:55:42.584,81.67,T3_new,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:55:45.087,84.18,T3_new,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:55:48.092,87.18,T3_new,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:57:12.191,171.28,T3_new,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=19; thời gian phục hồi/gián đoạn: 89.6s)
+2026-12-14 01:57:14.888,173.98,T3_new,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=19; thời gian phục hồi/gián đoạn: 89.8s)
+2026-12-14 01:57:17.651,176.74,T3_new,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=19; thời gian phục hồi/gián đoạn: 89.6s)
+2026-12-14 01:57:57.762,216.85,T3_new,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:58:02.267,221.36,T3_new,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:58:05.272,224.36,T3_new,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!

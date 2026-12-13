@@ -1,1077 +1,1668 @@
-﻿import csv
-from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import io
+﻿#!/usr/bin/env python3
+"""
+WSN SHT3x Multi-Node Live Dashboard (2-Hop Tree) — EE4552 (Nhóm 04)
+===================================================================
+- 100% Offline (zero external Python packages, zero browser CDN dependencies)
+  so it works seamlessly when the laptop connects to ESP32 SoftAP `WSN-GW`.
+- Full protocol compatibility with ESP-IDF firmware (`common/wsn_link/wsn_link.h`
+  & `gateway/main/gateway.c`):
+  * Active `HELLO_DASHBOARD` handshake every 5 s to Gateway `192.168.4.1:5000`
+    from the same bound UDP socket (default PC port 5001, with ephemeral fallback).
+  * Big-Endian binary 27B DATA (`0xD1`), 30B STOP (`0xE1`), plus backward
+    compatibility for 22B / 13B DATA, JSON, and key=value text packets.
+- 3 colored real-time traces: Relay `1.1` (0x10), Leaf `1.1.1` (0x11),
+  Leaf `1.1.2` (0x12) + auto-color for extra nodes (e.g., `1.2` in Scenario B).
+- NODE_OFFLINE_S = 20.0 s (< 30 s per FR-05 & Test T6) with automatic T6
+  fault-detection and recovery timing log.
+- Per-test CSV session manager: T3, T6, T4_1node, T4_2node, T4_3node,
+  T5_pos1, T5_pos2, T5_pos3_2hop, T5_pos3_1hop, T3_kbB + Download CSV.
+- Built-in `--simulate` mode sending real Big-Endian 27B/30B firmware packets
+  with a T6 Relay-cut toggle button.
+
+Usage:
+  Live with Gateway (connect laptop Wi-Fi to `WSN-GW`):
+      python dashboard.py
+
+  Rehearse / Test offline at home (includes T6 Relay Cut button):
+      python dashboard.py --simulate
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import http.server
 import json
-from pathlib import Path
-import shutil
+import math
+import os
+import random
+import re
 import socket
+import socketserver
 import struct
 import threading
 import time
-from urllib.parse import urlparse
-import webbrowser
+import urllib.parse
+from collections import deque
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
-GATEWAY_IP = "192.168.4.1"
-GATEWAY_LISTEN_PORT = 5000
-PC_LISTEN_PORT = 5001
-WEB_HOST = "127.0.0.1"
-WEB_PORT = 8888
+# ==============================================================================
+# 1. CONFIGURATION & THRESHOLDS
+# ==============================================================================
+GATEWAY_IP: str = "192.168.4.1"
+GATEWAY_LISTEN_PORT: int = 5000
+PC_LISTEN_PORT: int = 5001
+PING_INTERVAL_S: float = 5.0
+WSN_DASHBOARD_HELLO: bytes = b"HELLO_DASHBOARD"
 
-MAX_POINTS_PER_NODE = 100
-PING_INTERVAL_S = 5.0
-TEMP_ALERT_C = 35.0
-RH_ALERT_PCT = 80.0
-NODE_OFFLINE_S = 30.0
+NODE_OFFLINE_S: float = 20.0      # < 30s per FR-05 so T6 red alert triggers reliably
+DEFAULT_EXPECTED_M: int = 50      # M = 50 packets/run for fast field tests (or 100)
+SAMPLE_PERIOD_S: float = 2.0      # Used by --simulate mode
+MAX_CHART_POINTS: int = 120       # Sliding window points per node on charts
+MAX_RECENT_PACKETS: int = 80      # Recent packets table rows
 
-BASE_DIR = Path(__file__).resolve().parent
-CSV_PATH = BASE_DIR / "wsn_sht3x_log.csv"
-
-WSN_PKT_DATA = 0xD1
-WSN_PKT_STOP = 0xE1
-WSN_SAMPLE_SIZE = 4
-WSN_DATA_SIZE = 27          # Äá»‹nh dáº¡ng má»›i: cÃ³ rssi_dbm (1B) + prev_rtt_us (4B)
-WSN_DATA_V2_SIZE = 22       # TÆ°Æ¡ng thÃ­ch ngÆ°á»£c gÃ³i 22B
-WSN_LEGACY_DATA_SIZE = 13   # TÆ°Æ¡ng thÃ­ch ngÆ°á»£c gÃ³i T2 13B cÅ©
-WSN_STOP_SIZE = 30
-WSN_RSSI_NA = -128
-
-state_lock = threading.Lock()
-shared_state = {
-    "records": [],
-    "nodes": {},            # {src_id_str: {...}}
-    "rx_count": 0,
-    "dup_count": 0,
-    "gap_count": 0,
-    "gateway_target": f"{GATEWAY_IP}:{GATEWAY_LISTEN_PORT}",
-    "udp_port": PC_LISTEN_PORT,
-    "csv_file": CSV_PATH.name,
+THRESHOLDS = {
+    "temp_high": 35.0,   # °C
+    "temp_low": 15.0,    # °C
+    "rh_high": 80.0,     # %RH
+    "rh_low": 30.0,      # %RH
+    "rssi_low": -80.0,   # dBm warning
 }
 
+# ==============================================================================
+# 2. FIRMWARE PROTOCOL DEFINITIONS (MATCHES common/wsn_link/wsn_link.h)
+# ==============================================================================
+# All multi-byte fields in ESP-IDF firmware are BIG-ENDIAN (`>`).
+#   DATA (27B): type(0xD1) + src(1) + sender(1) + dest(1) + hop(1)
+#               + run(4) + seq(4) + ts_ms(4) + payload_len(1)
+#               + t_raw(2) + rh_raw(2) + rssi_dbm(1, int8) + prev_rtt_us(4)
+#   STOP (30B): type(0xE1) + src(1) + sender(1) + dest(1) + hop(1)
+#               + run(4) + tx_total(4) + ack_ok(4)
+#               + rtt_avg_us(4) + rtt_min_us(4) + rtt_max_us(4) + rssi_avg(1, int8)
+PKT_TYPE_DATA = 0xD1
+PKT_TYPE_STOP = 0xE1
+WSN_SAMPLE_SIZE = 4
+WSN_RSSI_NA = -128
 
-def format_logic_addr(addr: int) -> str:
-    if addr == 0:
-        return "1"
-    rel = (addr >> 4) & 0x0F
-    leaf = addr & 0x0F
-    if rel > 0 and leaf == 0:
-        return f"1.{rel}"
-    if rel > 0 and leaf > 0:
-        return f"1.{rel}.{leaf}"
-    return f"1.{leaf}"
+DATA_PKT_SIZE = 27
+DATA_STRUCT_FMT = ">BBBBBIIIBHHbI"
 
+DATA_V2_PKT_SIZE = 22
+DATA_V2_STRUCT_FMT = ">BBBBBIIIBHH"
 
-def decode_wsn_packet(data: bytes) -> dict | None:
-    if len(data) == WSN_DATA_SIZE and data[0] == WSN_PKT_DATA:
-        (
-            _pkt_type,
-            src_id,
-            sender_id,
-            dest_id,
-            hop_count,
-            run,
-            seq,
-            ts_ms,
-            payload_len,
-            t_raw,
-            rh_raw,
-            rssi_dbm,
-            prev_rtt_us,
-        ) = struct.unpack(">BBBBBIIIBHHbI", data)
-        if payload_len != WSN_SAMPLE_SIZE:
-            return None
-    elif len(data) == WSN_DATA_V2_SIZE and data[0] == WSN_PKT_DATA:
-        (
-            _pkt_type,
-            src_id,
-            sender_id,
-            dest_id,
-            hop_count,
-            run,
-            seq,
-            ts_ms,
-            payload_len,
-            t_raw,
-            rh_raw,
-        ) = struct.unpack(">BBBBBIIIBHH", data)
-        if payload_len != WSN_SAMPLE_SIZE:
-            return None
-        rssi_dbm, prev_rtt_us = WSN_RSSI_NA, 0
-    elif len(data) == WSN_LEGACY_DATA_SIZE and data[0] == WSN_PKT_DATA:
-        _pkt_type, run, seq, t_raw, rh_raw = struct.unpack(">BIIHH", data)
-        src_id, sender_id, dest_id, hop_count, ts_ms = 0x10, 0x10, 0, 1, 0
-        rssi_dbm, prev_rtt_us = WSN_RSSI_NA, 0
-    else:
-        return None
+DATA_LEGACY_PKT_SIZE = 13
+DATA_LEGACY_STRUCT_FMT = ">BIIHH"
 
-    temp_c = -45.0 + 175.0 * t_raw / 65535.0
-    rh_pct = 100.0 * rh_raw / 65535.0
-    return {
-        "timestamp": datetime.now().isoformat(timespec="seconds"),
-        "epoch": time.time(),
-        "src_id": format_logic_addr(src_id),
-        "sender_id": format_logic_addr(sender_id),
-        "dest_id": format_logic_addr(dest_id),
-        "hop_count": hop_count,
-        "run": f"{run:08x}",
-        "seq": seq,
-        "ts_ms": ts_ms,
-        "rssi_dbm": None if rssi_dbm == WSN_RSSI_NA else rssi_dbm,
-        "prev_rtt_ms": round(prev_rtt_us / 1000.0, 3) if prev_rtt_us > 0 else None,
-        "temp_c": round(temp_c, 2),
-        "rh_pct": round(rh_pct, 2),
-    }
+STOP_PKT_SIZE = 30
+STOP_STRUCT_FMT = ">BBBBBIIIIIIb"
 
+assert struct.calcsize(DATA_STRUCT_FMT) == DATA_PKT_SIZE
+assert struct.calcsize(DATA_V2_STRUCT_FMT) == DATA_V2_PKT_SIZE
+assert struct.calcsize(DATA_LEGACY_STRUCT_FMT) == DATA_LEGACY_PKT_SIZE
+assert struct.calcsize(STOP_STRUCT_FMT) == STOP_PKT_SIZE
 
-def decode_stop_packet(data: bytes) -> dict | None:
-    if len(data) != WSN_STOP_SIZE or data[0] != WSN_PKT_STOP:
-        return None
-    (
-        _pkt_type,
-        src_id,
-        sender_id,
-        _dest_id,
-        hop_count,
-        run,
-        tx_total,
-        ack_ok,
-        rtt_avg_us,
-        rtt_min_us,
-        rtt_max_us,
-        rssi_avg,
-    ) = struct.unpack(">BBBBBIIIIIIb", data)
-    return {
-        "src_id": format_logic_addr(src_id),
-        "sender_id": format_logic_addr(sender_id),
-        "hop_count": hop_count,
-        "run": f"{run:08x}",
-        "tx_total": tx_total,
-        "ack_ok": ack_ok,
-        "rtt_avg_ms": round(rtt_avg_us / 1000.0, 3),
-        "rtt_min_ms": round(rtt_min_us / 1000.0, 3),
-        "rtt_max_ms": round(rtt_max_us / 1000.0, 3),
-        "rssi_avg_dbm": None if rssi_avg == WSN_RSSI_NA else rssi_avg,
-    }
+NODE_META: Dict[str, Dict[str, str]] = {
+    "1.1":   {"label": "Relay R (1.1)",   "role": "Relay (1-hop)",  "color": "#F59E0B", "hex": "0x10"},
+    "1.1.1": {"label": "Leaf N1 (1.1.1)", "role": "Sensor (2-hop)", "color": "#38BDF8", "hex": "0x11"},
+    "1.1.2": {"label": "Leaf N2 (1.1.2)", "role": "Sensor (2-hop)", "color": "#34D399", "hex": "0x12"},
+    "1.2":   {"label": "Node N3 (1.2)",   "role": "Sensor (1-hop)", "color": "#C084FC", "hex": "0x20"},
+}
+EXTRA_COLORS = ["#FB7185", "#A78BFA", "#2DD4BF", "#FACC15"]
 
-
-CSV_FIELDS = [
-    "timestamp",
-    "src_id",
-    "sender_id",
-    "dest_id",
-    "hop_count",
-    "run",
-    "seq",
-    "ts_ms",
-    "rssi_dbm",
-    "prev_rtt_ms",
-    "temp_c",
-    "rh_pct",
+TEST_PRESETS = [
+    "T3",
+    "T6",
+    "T4_1node",
+    "T4_2node",
+    "T4_3node",
+    "T5_pos1",
+    "T5_pos2",
+    "T5_pos3_2hop",
+    "T5_pos3_1hop",
+    "T3_kbB",
 ]
 
 
-def append_csv(row: dict) -> None:
-    try:
-        write_header = not CSV_PATH.exists()
-        csv_row = {k: row.get(k) for k in CSV_FIELDS}
-        with CSV_PATH.open("a", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
-            if write_header:
-                writer.writeheader()
-            writer.writerow(csv_row)
-    except PermissionError:
-        print("Warning: Cannot write CSV (file may be open in another app).")
+def decode_node_addr(val: int) -> str:
+    """Decode 1-byte hierarchical logic address (4-bit relay, 4-bit leaf):
+    0x00 -> '1', 0x10 -> '1.1', 0x11 -> '1.1.1', 0x12 -> '1.1.2', 0x20 -> '1.2'.
+    """
+    val = int(val) & 0xFF
+    if val == 0x00:
+        return "1"
+    branch = (val >> 4) & 0x0F
+    leaf = val & 0x0F
+    if branch > 0 and leaf == 0:
+        return f"1.{branch}"
+    if branch > 0 and leaf > 0:
+        return f"1.{branch}.{leaf}"
+    return f"1.{leaf}"
 
 
-def update_node_on_data(item: dict) -> None:
-    node_id = item["src_id"]
-    cur_run = item["run"]
-    cur_seq = item["seq"]
-    now_epoch = item["epoch"]
+def encode_node_addr(addr: str) -> int:
+    """Encode '1.x.y' string into 1-byte address."""
+    parts = [int(p) for p in addr.strip().split(".") if p.isdigit()]
+    if len(parts) <= 1:
+        return 0x00
+    if len(parts) == 2:
+        return (parts[1] & 0x0F) << 4
+    return ((parts[1] & 0x0F) << 4) | (parts[2] & 0x0F)
 
-    node = shared_state["nodes"].get(node_id)
-    if node is None or node["run"] != cur_run:
-        node = {
-            "src_id": node_id,
-            "sender_id": item["sender_id"],
-            "hop_count": item["hop_count"],
-            "run": cur_run,
-            "first_seq": cur_seq,
-            "last_seq": cur_seq,
-            "rx_count": 0,
-            "dup_count": 0,
-            "gap_count": 0,
-            "tx_total_stop": None,
-            "ack_ok_stop": None,
-            "stopped": False,
-            "temp_c": item["temp_c"],
-            "rh_pct": item["rh_pct"],
-            "temp_min": item["temp_c"],
-            "temp_max": item["temp_c"],
-            "rh_min": item["rh_pct"],
-            "rh_max": item["rh_pct"],
-            "rssi_dbm": item["rssi_dbm"],
-            "rssi_sum": 0,
-            "rssi_n": 0,
-            "rtt_ms": item["prev_rtt_ms"],
-            "rtt_sum": 0.0,
-            "rtt_n": 0,
-            "rtt_min": None,
-            "rtt_max": None,
-            "last_seen": now_epoch,
-            "history": [],
+
+def normalize_addr(raw: Any) -> Tuple[str, str]:
+    """Return (logical_addr, hex_str) from int, '0x11', or '1.1.1'."""
+    if isinstance(raw, int):
+        return decode_node_addr(raw), f"0x{raw & 0xFF:02X}"
+    s = str(raw).strip()
+    if s.lower().startswith("0x"):
+        v = int(s, 16)
+        return decode_node_addr(v), f"0x{v & 0xFF:02X}"
+    if "." in s:
+        v = encode_node_addr(s)
+        return s, f"0x{v:02X}"
+    if s.isdigit():
+        v = int(s)
+        return decode_node_addr(v), f"0x{v & 0xFF:02X}"
+    return s, "0x00"
+
+
+# ==============================================================================
+# 3. PACKET PARSER (BIG-ENDIAN 27B/22B/13B DATA + 30B STOP + JSON + KEY=VALUE)
+# ==============================================================================
+def parse_udp_payload(data: bytes) -> Optional[Dict[str, Any]]:
+    """Parse incoming UDP bytes from ESP32 Gateway into a normalized dict."""
+    if not data:
+        return None
+
+    # A. Binary 27-byte DATA packet (current 2-hop & 1-hop firmware)
+    if len(data) == DATA_PKT_SIZE and data[0] == PKT_TYPE_DATA:
+        (
+            _pkt_type, src_id, sender_id, dst_id, hop_count,
+            run_id, seq, ts_ms, payload_len, t_raw, rh_raw, rssi_dbm, prev_rtt_us
+        ) = struct.unpack(DATA_STRUCT_FMT, data)
+        if payload_len != WSN_SAMPLE_SIZE:
+            return None
+        src_addr, src_hex = normalize_addr(src_id)
+        sender_addr, sender_hex = normalize_addr(sender_id)
+        dst_addr, _ = normalize_addr(dst_id)
+        temp_c = round(-45.0 + 175.0 * t_raw / 65535.0, 2)
+        rh_pct = round(100.0 * rh_raw / 65535.0, 2)
+        return {
+            "pkt_type": "DATA",
+            "src_addr": src_addr,
+            "src_hex": src_hex,
+            "sender_addr": sender_addr,
+            "sender_hex": sender_hex,
+            "dst_addr": dst_addr,
+            "hop_count": int(hop_count),
+            "run_id": f"{run_id:08x}",
+            "seq": int(seq),
+            "node_ts_ms": int(ts_ms),
+            "temp_c": temp_c,
+            "rh_pct": rh_pct,
+            "prev_rtt_ms": round(prev_rtt_us / 1000.0, 3) if prev_rtt_us > 0 else None,
+            "rssi_dbm": None if rssi_dbm == WSN_RSSI_NA else int(rssi_dbm),
         }
-        shared_state["nodes"][node_id] = node
-    else:
-        if cur_seq == node["last_seq"]:
-            node["dup_count"] += 1
-            shared_state["dup_count"] += 1
-        elif cur_seq > node["last_seq"] + 1:
-            gap = cur_seq - (node["last_seq"] + 1)
-            node["gap_count"] += gap
-            shared_state["gap_count"] += gap
-        if cur_seq > node["last_seq"]:
-            node["last_seq"] = cur_seq
 
-    node["sender_id"] = item["sender_id"]
-    node["hop_count"] = item["hop_count"]
-    node["rx_count"] += 1
-    node["temp_c"] = item["temp_c"]
-    node["rh_pct"] = item["rh_pct"]
-    node["temp_min"] = min(node["temp_min"], item["temp_c"])
-    node["temp_max"] = max(node["temp_max"], item["temp_c"])
-    node["rh_min"] = min(node["rh_min"], item["rh_pct"])
-    node["rh_max"] = max(node["rh_max"], item["rh_pct"])
-    node["last_seen"] = now_epoch
+    # B. Binary 30-byte STOP packet (current firmware)
+    if len(data) == STOP_PKT_SIZE and data[0] == PKT_TYPE_STOP:
+        (
+            _pkt_type, src_id, sender_id, dst_id, hop_count,
+            run_id, tx_total, ack_ok, rtt_avg_us, rtt_min_us, rtt_max_us, rssi_avg
+        ) = struct.unpack(STOP_STRUCT_FMT, data)
+        src_addr, src_hex = normalize_addr(src_id)
+        sender_addr, sender_hex = normalize_addr(sender_id)
+        dst_addr, _ = normalize_addr(dst_id)
+        return {
+            "pkt_type": "STOP",
+            "src_addr": src_addr,
+            "src_hex": src_hex,
+            "sender_addr": sender_addr,
+            "sender_hex": sender_hex,
+            "dst_addr": dst_addr,
+            "hop_count": int(hop_count),
+            "run_id": f"{run_id:08x}",
+            "seq": int(tx_total),
+            "node_ts_ms": 0,
+            "total_sent_m": int(tx_total),
+            "ack_rx_count": int(ack_ok),
+            "rtt_min_ms": round(rtt_min_us / 1000.0, 3),
+            "rtt_avg_ms": round(rtt_avg_us / 1000.0, 3),
+            "rtt_max_ms": round(rtt_max_us / 1000.0, 3),
+            "rssi_avg_dbm": None if rssi_avg == WSN_RSSI_NA else int(rssi_avg),
+        }
 
-    if item["rssi_dbm"] is not None:
-        node["rssi_dbm"] = item["rssi_dbm"]
-        node["rssi_sum"] += item["rssi_dbm"]
-        node["rssi_n"] += 1
+    # C. Backward compatibility: 22-byte DATA (without RSSI/RTT)
+    if len(data) == DATA_V2_PKT_SIZE and data[0] == PKT_TYPE_DATA:
+        (
+            _pkt_type, src_id, sender_id, dst_id, hop_count,
+            run_id, seq, ts_ms, payload_len, t_raw, rh_raw
+        ) = struct.unpack(DATA_V2_STRUCT_FMT, data)
+        if payload_len != WSN_SAMPLE_SIZE:
+            return None
+        src_addr, src_hex = normalize_addr(src_id)
+        sender_addr, sender_hex = normalize_addr(sender_id)
+        dst_addr, _ = normalize_addr(dst_id)
+        return {
+            "pkt_type": "DATA",
+            "src_addr": src_addr,
+            "src_hex": src_hex,
+            "sender_addr": sender_addr,
+            "sender_hex": sender_hex,
+            "dst_addr": dst_addr,
+            "hop_count": int(hop_count),
+            "run_id": f"{run_id:08x}",
+            "seq": int(seq),
+            "node_ts_ms": int(ts_ms),
+            "temp_c": round(-45.0 + 175.0 * t_raw / 65535.0, 2),
+            "rh_pct": round(100.0 * rh_raw / 65535.0, 2),
+            "prev_rtt_ms": None,
+            "rssi_dbm": None,
+        }
 
-    if item["prev_rtt_ms"] is not None:
-        rtt = item["prev_rtt_ms"]
-        node["rtt_ms"] = rtt
-        node["rtt_sum"] += rtt
-        node["rtt_n"] += 1
-        node["rtt_min"] = rtt if node["rtt_min"] is None else min(node["rtt_min"], rtt)
-        node["rtt_max"] = rtt if node["rtt_max"] is None else max(node["rtt_max"], rtt)
+    # D. Backward compatibility: 13-byte legacy T2 DATA
+    if len(data) == DATA_LEGACY_PKT_SIZE and data[0] == PKT_TYPE_DATA:
+        _pkt_type, run_id, seq, t_raw, rh_raw = struct.unpack(DATA_LEGACY_STRUCT_FMT, data)
+        return {
+            "pkt_type": "DATA",
+            "src_addr": "1.1",
+            "src_hex": "0x10",
+            "sender_addr": "1.1",
+            "sender_hex": "0x10",
+            "dst_addr": "1",
+            "hop_count": 1,
+            "run_id": f"{run_id:08x}",
+            "seq": int(seq),
+            "node_ts_ms": 0,
+            "temp_c": round(-45.0 + 175.0 * t_raw / 65535.0, 2),
+            "rh_pct": round(100.0 * rh_raw / 65535.0, 2),
+            "prev_rtt_ms": None,
+            "rssi_dbm": None,
+        }
 
-    node["history"].append({
-        "t": item["timestamp"].split("T")[-1],
-        "epoch": now_epoch,
-        "temp_c": item["temp_c"],
-        "rh_pct": item["rh_pct"],
-        "rssi_dbm": item["rssi_dbm"],
-        "rtt_ms": item["prev_rtt_ms"],
-    })
-    if len(node["history"]) > MAX_POINTS_PER_NODE:
-        node["history"] = node["history"][-MAX_POINTS_PER_NODE:]
-
-
-def build_nodes_snapshot() -> list[dict]:
-    now_epoch = time.time()
-    result = []
-    for node_id in sorted(shared_state["nodes"].keys()):
-        n = shared_state["nodes"][node_id]
-        if n["stopped"] and n["tx_total_stop"]:
-            expected = n["tx_total_stop"]
-        else:
-            expected = max(n["last_seq"] - n["first_seq"] + 1, n["rx_count"])
-        pdr = min(100.0, (100.0 * n["rx_count"] / expected)) if expected > 0 else 0.0
-        plr = max(0.0, 100.0 - pdr)
-        rssi_avg = round(n["rssi_sum"] / n["rssi_n"], 1) if n["rssi_n"] > 0 else None
-        rtt_avg = round(n["rtt_sum"] / n["rtt_n"], 2) if n["rtt_n"] > 0 else None
-        offline_s = round(max(0.0, now_epoch - n["last_seen"]), 1)
-        result.append({
-            "src_id": n["src_id"],
-            "sender_id": n["sender_id"],
-            "hop_count": n["hop_count"],
-            "run": n["run"],
-            "rx_count": n["rx_count"],
-            "expected": expected,
-            "dup_count": n["dup_count"],
-            "gap_count": n["gap_count"],
-            "last_seq": n["last_seq"],
-            "pdr_pct": round(pdr, 2),
-            "plr_pct": round(plr, 2),
-            "stopped": n["stopped"],
-            "ack_ok_stop": n["ack_ok_stop"],
-            "temp_c": n["temp_c"],
-            "temp_min": n["temp_min"],
-            "temp_max": n["temp_max"],
-            "rh_pct": n["rh_pct"],
-            "rh_min": n["rh_min"],
-            "rh_max": n["rh_max"],
-            "rssi_dbm": n["rssi_dbm"],
-            "rssi_avg_dbm": rssi_avg,
-            "rtt_ms": n["rtt_ms"],
-            "rtt_avg_ms": rtt_avg,
-            "rtt_min_ms": n["rtt_min"],
-            "rtt_max_ms": n["rtt_max"],
-            "offline_s": offline_s,
-            "is_offline": (not n["stopped"]) and (offline_s > NODE_OFFLINE_S),
-            "history": n["history"],
-        })
-    return result
-
-
-def udp_worker(stop_event: threading.Event) -> None:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    # E. UTF-8 JSON or Key=Value text fallback
     try:
-        sock.bind(("0.0.0.0", PC_LISTEN_PORT))
-    except OSError:
-        sock.bind(("0.0.0.0", 0))
-    actual_port = sock.getsockname()[1]
-    with state_lock:
-        shared_state["udp_port"] = actual_port
-    sock.settimeout(0.2)
+        text = data.decode("utf-8", errors="strict").strip()
+    except UnicodeDecodeError:
+        return None
 
-    def send_hello() -> None:
+    if text.startswith("{") and text.endswith("}"):
         try:
-            sock.sendto(b"HELLO_DASHBOARD", (GATEWAY_IP, GATEWAY_LISTEN_PORT))
+            obj = json.loads(text)
+            src_addr, src_hex = normalize_addr(obj.get("src", obj.get("src_addr", obj.get("node_id", "1.1.1"))))
+            sender_addr, sender_hex = normalize_addr(obj.get("sender", obj.get("sender_addr", src_addr)))
+            dst_addr, _ = normalize_addr(obj.get("dst", obj.get("dst_addr", "1")))
+            pkt_type = str(obj.get("pkt_type", obj.get("type", "DATA"))).upper()
+            res: Dict[str, Any] = {
+                "pkt_type": pkt_type,
+                "src_addr": src_addr,
+                "src_hex": src_hex,
+                "sender_addr": sender_addr,
+                "sender_hex": sender_hex,
+                "dst_addr": dst_addr,
+                "hop_count": int(obj.get("hop", obj.get("hop_count", 2 if src_addr.count(".") == 2 else 1))),
+                "run_id": str(obj.get("run", obj.get("run_id", "00000000"))),
+                "seq": int(obj.get("seq", 0)),
+                "node_ts_ms": int(obj.get("ts_ms", obj.get("timestamp", 0))),
+            }
+            if pkt_type == "STOP":
+                res.update({
+                    "total_sent_m": int(obj.get("M", obj.get("total_sent_m", DEFAULT_EXPECTED_M))),
+                    "ack_rx_count": int(obj.get("ack_rx", obj.get("ack_rx_count", 0))),
+                    "rtt_min_ms": float(obj.get("rtt_min_ms", 0.0)),
+                    "rtt_avg_ms": float(obj.get("rtt_avg_ms", obj.get("rtt_ms", 0.0))),
+                    "rtt_max_ms": float(obj.get("rtt_max_ms", 0.0)),
+                    "rssi_avg_dbm": obj.get("rssi_avg", obj.get("rssi_dbm")),
+                })
+            else:
+                rtt_v = obj.get("prev_rtt_ms", obj.get("rtt_ms"))
+                res.update({
+                    "temp_c": round(float(obj.get("temp_c", obj.get("T", obj.get("temp", 0.0)))), 2),
+                    "rh_pct": round(float(obj.get("rh_pct", obj.get("RH", obj.get("humidity", 0.0)))), 2),
+                    "prev_rtt_ms": round(float(rtt_v), 3) if rtt_v is not None and float(rtt_v) > 0 else None,
+                    "rssi_dbm": float(obj["rssi_dbm"]) if "rssi_dbm" in obj else (float(obj["rssi"]) if "rssi" in obj else None),
+                })
+            return res
+        except Exception:
+            return None
+
+    kv = dict(re.findall(r"([A-Za-z_]+)=([^\s|,;]+)", text))
+    if kv and ("T" in kv or "temp_c" in kv or "M" in kv or "GW_SUMMARY" in text):
+        pkt_type = "STOP" if ("GW_SUMMARY" in text or kv.get("type", "").upper() == "STOP") else "DATA"
+        src_addr, src_hex = normalize_addr(kv.get("src", kv.get("node", "1.1.1")))
+        sender_addr, sender_hex = normalize_addr(kv.get("sender", src_addr))
+        dst_addr, _ = normalize_addr(kv.get("dst", "1"))
+        res = {
+            "pkt_type": pkt_type,
+            "src_addr": src_addr,
+            "src_hex": src_hex,
+            "sender_addr": sender_addr,
+            "sender_hex": sender_hex,
+            "dst_addr": dst_addr,
+            "hop_count": int(float(kv.get("hop", 2 if src_addr.count(".") == 2 else 1))),
+            "run_id": kv.get("run", "00000000"),
+            "seq": int(float(kv.get("seq", 0))),
+            "node_ts_ms": int(float(kv.get("ts", 0))),
+        }
+        if pkt_type == "STOP":
+            res.update({
+                "total_sent_m": int(float(kv.get("M", DEFAULT_EXPECTED_M))),
+                "ack_rx_count": int(float(kv.get("ack", kv.get("count_rx", 0)))),
+                "rtt_avg_ms": float(kv.get("rtt", kv.get("rtt_avg", 0.0))),
+                "rssi_avg_dbm": float(kv["rssi"]) if "rssi" in kv else (float(kv["rssi_avg"]) if "rssi_avg" in kv else None),
+            })
+        else:
+            rtt_val: Optional[float] = None
+            if "prev_rtt_us" in kv and float(kv["prev_rtt_us"]) > 0:
+                rtt_val = round(float(kv["prev_rtt_us"]) / 1000.0, 3)
+            elif "rtt_us" in kv and float(kv["rtt_us"]) > 0:
+                rtt_val = round(float(kv["rtt_us"]) / 1000.0, 3)
+            elif "rtt" in kv and float(kv["rtt"]) > 0:
+                rtt_val = round(float(kv["rtt"]), 3)
+            elif "prev_rtt_ms" in kv and float(kv["prev_rtt_ms"]) > 0:
+                rtt_val = round(float(kv["prev_rtt_ms"]), 3)
+            rssi_val = float(kv["rssi"]) if "rssi" in kv else (float(kv["rssi_dbm"]) if "rssi_dbm" in kv else None)
+            res.update({
+                "temp_c": round(float(kv.get("T", kv.get("temp_c", 0.0))), 2),
+                "rh_pct": round(float(kv.get("RH", kv.get("rh_pct", 0.0))), 2),
+                "prev_rtt_ms": rtt_val,
+                "rssi_dbm": rssi_val,
+            })
+        return res
+
+    return None
+
+
+# ==============================================================================
+# 4. APPLICATION STATE & CSV LOGGER
+# ==============================================================================
+CSV_HEADERS = [
+    "timestamp", "elapsed_s", "session", "pkt_type", "run_id",
+    "src_addr", "src_hex", "sender_addr", "sender_hex", "dst_addr",
+    "hop_count", "seq", "temp_c", "rh_pct", "rssi_dbm", "prev_rtt_ms",
+    "is_dup", "expected_m", "rx_count", "pdr_pct", "plr_pct",
+]
+
+
+class NodeState:
+    def __init__(self, addr: str, color: str, expected_m: int):
+        meta = NODE_META.get(addr, {})
+        self.addr = addr
+        self.hex = meta.get("hex", f"0x{encode_node_addr(addr):02X}")
+        self.label = meta.get("label", f"Node ({addr})")
+        self.role = meta.get("role", "Sensor (2-hop)" if addr.count(".") == 2 else "Relay/1-hop")
+        self.color = meta.get("color", color)
+        self.expected_m = expected_m
+
+        self.rx_unique: int = 0
+        self.dup_count: int = 0
+        self.gap_count: int = 0
+        self.seen_seqs: set = set()
+        self.min_seq: Optional[int] = None
+        self.max_seq: int = 0
+        self.run_id: str = ""
+        self.sender_addr: str = ""
+        self.hop_count: int = 0
+
+        self.last_temp: Optional[float] = None
+        self.last_rh: Optional[float] = None
+        self.last_rssi: Optional[float] = None
+        self.last_rtt: Optional[float] = None
+        self.min_temp: Optional[float] = None
+        self.max_temp: Optional[float] = None
+        self.min_rh: Optional[float] = None
+        self.max_rh: Optional[float] = None
+
+        self.rssi_vals: List[float] = []
+        self.rtt_vals: List[float] = []
+
+        self.first_seen_ts: Optional[float] = None
+        self.last_seen_ts: Optional[float] = None
+        self.is_offline: bool = False
+        self.offline_since_ts: Optional[float] = None
+        self.last_detect_s: Optional[float] = None
+        self.last_recover_s: Optional[float] = None
+
+        self.history: deque = deque(maxlen=MAX_CHART_POINTS)
+        self.stop_summary: Optional[Dict[str, Any]] = None
+
+    def reset_for_new_run(self, new_run_id: str) -> None:
+        self.run_id = new_run_id
+        self.rx_unique = 0
+        self.dup_count = 0
+        self.gap_count = 0
+        self.seen_seqs.clear()
+        self.min_seq = None
+        self.max_seq = 0
+        self.rssi_vals.clear()
+        self.rtt_vals.clear()
+        self.stop_summary = None
+
+    def denom_m(self) -> int:
+        if self.stop_summary and self.stop_summary.get("total_sent_m", 0) > 0:
+            if self.min_seq is None or self.min_seq <= 1:
+                return int(self.stop_summary["total_sent_m"])
+        if self.max_seq > 0 and self.min_seq is not None:
+            return max(self.max_seq - self.min_seq + 1, self.rx_unique)
+        if self.max_seq > 0:
+            return max(self.max_seq, self.rx_unique)
+        return max(self.expected_m, 1)
+
+    def pdr_pct(self) -> float:
+        m = self.denom_m()
+        if m <= 0:
+            return 0.0
+        return round(min(100.0, (self.rx_unique / m) * 100.0), 2)
+
+    def plr_pct(self) -> float:
+        return round(max(0.0, 100.0 - self.pdr_pct()), 2)
+
+    def avg_rssi(self) -> Optional[float]:
+        return round(sum(self.rssi_vals) / len(self.rssi_vals), 2) if self.rssi_vals else None
+
+    def avg_rtt(self) -> Optional[float]:
+        valid = [v for v in self.rtt_vals if v > 0]
+        return round(sum(valid) / len(valid), 2) if valid else None
+
+    def to_dict(self, now_ts: float, offline_s: float) -> Dict[str, Any]:
+        last_seen_age = round(now_ts - self.last_seen_ts, 1) if self.last_seen_ts else None
+        status = "WAITING"
+        if self.last_seen_ts is not None:
+            if self.stop_summary is not None:
+                status = "STOPPED"
+            else:
+                status = "OFFLINE" if last_seen_age >= offline_s else "ONLINE"
+
+        alerts = []
+        if status == "OFFLINE":
+            alerts.append(f"MẤT KẾT NỐI ({last_seen_age:.1f}s ≥ {offline_s:.0f}s)")
+        if self.last_temp is not None:
+            if self.last_temp > THRESHOLDS["temp_high"]:
+                alerts.append(f"NHIỆT ĐỘ CAO ({self.last_temp:.1f}°C)")
+            elif self.last_temp < THRESHOLDS["temp_low"]:
+                alerts.append(f"NHIỆT ĐỘ THẤP ({self.last_temp:.1f}°C)")
+        if self.last_rh is not None:
+            if self.last_rh > THRESHOLDS["rh_high"]:
+                alerts.append(f"ĐỘ ẨM CAO ({self.last_rh:.1f}%)")
+            elif self.last_rh < THRESHOLDS["rh_low"]:
+                alerts.append(f"ĐỘ ẨM THẤP ({self.last_rh:.1f}%)")
+        if self.last_rssi is not None and self.last_rssi < THRESHOLDS["rssi_low"]:
+            alerts.append(f"RSSI YẾU ({self.last_rssi:.0f} dBm)")
+
+        return {
+            "addr": self.addr,
+            "hex": self.hex,
+            "label": self.label,
+            "role": self.role,
+            "color": self.color,
+            "status": status,
+            "alerts": alerts,
+            "run_id": self.run_id,
+            "sender_addr": self.sender_addr,
+            "hop_count": self.hop_count,
+            "rx_unique": self.rx_unique,
+            "dup_count": self.dup_count,
+            "gap_count": self.gap_count,
+            "max_seq": self.max_seq,
+            "expected_m": self.denom_m(),
+            "pdr_pct": self.pdr_pct(),
+            "plr_pct": self.plr_pct(),
+            "last_temp": self.last_temp,
+            "min_temp": self.min_temp,
+            "max_temp": self.max_temp,
+            "last_rh": self.last_rh,
+            "min_rh": self.min_rh,
+            "max_rh": self.max_rh,
+            "last_rssi": self.last_rssi,
+            "avg_rssi": self.avg_rssi(),
+            "last_rtt": self.last_rtt,
+            "avg_rtt": self.avg_rtt(),
+            "last_seen_age_s": last_seen_age,
+            "last_detect_s": self.last_detect_s,
+            "last_recover_s": self.last_recover_s,
+            "history": list(self.history),
+            "stop_summary": self.stop_summary,
+        }
+
+
+class DashboardStore:
+    def __init__(
+        self,
+        data_dir: str,
+        offline_s: float,
+        expected_m: int,
+        udp_port: int,
+        gateway_target: str,
+        simulate: bool,
+    ):
+        self.lock = threading.RLock()
+        self.data_dir = os.path.abspath(data_dir)
+        os.makedirs(self.data_dir, exist_ok=True)
+
+        self.offline_s = offline_s
+        self.expected_m = expected_m
+        self.udp_port = udp_port
+        self.gateway_target = gateway_target
+        self.simulate = simulate
+        self.sim_relay_cut = False
+        self.sim_fault_start_ts: Optional[float] = None
+        self.sim_fault_restore_ts: Optional[float] = None
+
+        self.session_name = "T3"
+        self.session_start_ts = time.time()
+        self.nodes: Dict[str, NodeState] = {}
+        self.recent_packets: deque = deque(maxlen=MAX_RECENT_PACKETS)
+        self.events: deque = deque(maxlen=100)
+        self.total_udp_rx = 0
+        self.unknown_udp_rx = 0
+
+        self._init_default_nodes()
+        self._csv_path = ""
+        self._events_csv_path = ""
+        self._prepare_csv_files()
+
+    def _init_default_nodes(self) -> None:
+        self.nodes = {}
+        for addr in ["1.1", "1.1.1", "1.1.2"]:
+            self.nodes[addr] = NodeState(addr, NODE_META[addr]["color"], self.expected_m)
+
+    def _sanitize_session(self, name: str) -> str:
+        clean = re.sub(r"[^A-Za-z0-9_\-.]", "_", name.strip())
+        return clean or f"session_{dt.datetime.now().strftime('%H%M%S')}"
+
+    def _prepare_csv_files(self) -> None:
+        self._csv_path = os.path.join(self.data_dir, f"{self.session_name}.csv")
+        self._events_csv_path = os.path.join(self.data_dir, f"{self.session_name}_events.csv")
+        if not os.path.exists(self._csv_path):
+            with open(self._csv_path, "w", newline="", encoding="utf-8-sig") as f:
+                csv.writer(f).writerow(CSV_HEADERS)
+        if not os.path.exists(self._events_csv_path):
+            with open(self._events_csv_path, "w", newline="", encoding="utf-8-sig") as f:
+                csv.writer(f).writerow(["timestamp", "elapsed_s", "session", "level", "node", "message"])
+
+    def start_new_session(self, name: str, expected_m: Optional[int] = None, overwrite: bool = True) -> str:
+        with self.lock:
+            self.session_name = self._sanitize_session(name)
+            if expected_m and expected_m > 0:
+                self.expected_m = int(expected_m)
+            self.session_start_ts = time.time()
+            self.recent_packets.clear()
+            self.events.clear()
+            self.total_udp_rx = 0
+            self.unknown_udp_rx = 0
+            self._init_default_nodes()
+            self._csv_path = os.path.join(self.data_dir, f"{self.session_name}.csv")
+            self._events_csv_path = os.path.join(self.data_dir, f"{self.session_name}_events.csv")
+            if overwrite:
+                with open(self._csv_path, "w", newline="", encoding="utf-8-sig") as f:
+                    csv.writer(f).writerow(CSV_HEADERS)
+                with open(self._events_csv_path, "w", newline="", encoding="utf-8-sig") as f:
+                    csv.writer(f).writerow(["timestamp", "elapsed_s", "session", "level", "node", "message"])
+            else:
+                self._prepare_csv_files()
+            self._log_event(
+                "INFO", "SYS",
+                f"Bắt đầu phiên đo '{self.session_name}' (M={self.expected_m}, NODE_OFFLINE_S={self.offline_s}s)"
+            )
+            return self._csv_path
+
+    def _log_event(self, level: str, node: str, message: str) -> None:
+        now = time.time()
+        ts_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+        elapsed = round(now - self.session_start_ts, 2)
+        ev = {"ts": ts_str, "elapsed_s": elapsed, "level": level, "node": node, "message": message}
+        self.events.appendleft(ev)
+        try:
+            with open(self._events_csv_path, "a", newline="", encoding="utf-8-sig") as f:
+                csv.writer(f).writerow([ts_str, elapsed, self.session_name, level, node, message])
         except OSError:
             pass
 
-    send_hello()
-    last_ping = time.monotonic()
-    print(f"[UDP] Listening on 0.0.0.0:{actual_port} -> Gateway {GATEWAY_IP}:{GATEWAY_LISTEN_PORT}")
+    def _get_or_create_node(self, addr: str) -> NodeState:
+        if addr not in self.nodes:
+            idx = len(self.nodes) % len(EXTRA_COLORS)
+            color = NODE_META.get(addr, {}).get("color", EXTRA_COLORS[idx])
+            self.nodes[addr] = NodeState(addr, color, self.expected_m)
+        return self.nodes[addr]
 
-    try:
-        while not stop_event.is_set():
-            now = time.monotonic()
-            if now - last_ping >= PING_INTERVAL_S:
-                send_hello()
-                last_ping = now
+    def ingest_packet(self, pkt: Dict[str, Any], peer_ip: str = "") -> None:
+        with self.lock:
+            now = time.time()
+            ts_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            time_hms = dt.datetime.now().strftime("%H:%M:%S")
+            elapsed = round(now - self.session_start_ts, 2)
+            self.total_udp_rx += 1
 
-            while True:
-                try:
-                    raw, _ = sock.recvfrom(64)
-                except TimeoutError:
-                    break
+            addr = pkt["src_addr"]
+            node = self._get_or_create_node(addr)
+            pkt_run = str(pkt.get("run_id", ""))
 
-                stop_info = decode_stop_packet(raw)
-                if stop_info is not None:
-                    with state_lock:
-                        node = shared_state["nodes"].get(stop_info["src_id"])
-                        if node is not None and node["run"] == stop_info["run"]:
-                            node["stopped"] = True
-                            node["tx_total_stop"] = stop_info["tx_total"]
-                            node["ack_ok_stop"] = stop_info["ack_ok"]
-                            node["rtt_min"] = stop_info["rtt_min_ms"]
-                            node["rtt_max"] = stop_info["rtt_max_ms"]
-                            if stop_info["rtt_avg_ms"] > 0:
-                                node["rtt_sum"] = stop_info["rtt_avg_ms"]
-                                node["rtt_n"] = 1
-                            if stop_info["rssi_avg_dbm"] is not None:
-                                node["rssi_sum"] = stop_info["rssi_avg_dbm"]
-                                node["rssi_n"] = 1
-                            count_rx = node["rx_count"]
-                        else:
-                            count_rx = 0
-                    tx_total = stop_info["tx_total"]
-                    pdr = (100.0 * count_rx / tx_total) if tx_total > 0 else 0.0
-                    plr = max(0.0, 100.0 - pdr)
-                    print(
-                        f"[UDP] STOP SUMMARY src={stop_info['src_id']} hop={stop_info['hop_count']} "
-                        f"M={tx_total} count_rx={count_rx} PDR={pdr:.2f}% PLR={plr:.2f}% "
-                        f"RTT_avg={stop_info['rtt_avg_ms']}ms RSSI_avg={stop_info['rssi_avg_dbm']}dBm"
-                    )
-                    continue
+            # Detect node reboot / new test run
+            if pkt["pkt_type"] == "DATA" and pkt_run and node.run_id and pkt_run != node.run_id:
+                old_run = node.run_id
+                node.reset_for_new_run(pkt_run)
+                self._log_event("INFO", addr, f"Nút {addr} khởi động lượt đo mới (run {old_run} → {pkt_run})")
 
-                item = decode_wsn_packet(raw)
-                if item is None:
-                    continue
-
-                append_csv(item)
-                print(
-                    f"[UDP] RX src={item['src_id']} sender={item['sender_id']} "
-                    f"hop={item['hop_count']} seq={item['seq']} "
-                    f"rssi={item['rssi_dbm']} rtt={item['prev_rtt_ms']}ms "
-                    f"T={item['temp_c']:.2f}C RH={item['rh_pct']:.2f}%"
+            # Check recovery from OFFLINE (T6)
+            if node.is_offline:
+                outage_s = round(now - (node.offline_since_ts or now), 2)
+                recover_s = outage_s
+                if self.sim_fault_restore_ts is not None:
+                    recover_s = round(now - self.sim_fault_restore_ts, 2)
+                node.is_offline = False
+                node.offline_since_ts = None
+                node.last_recover_s = recover_s
+                self._log_event(
+                    "RECOVERY", addr,
+                    f"Nút {addr} KHÔI PHỤC ONLINE (nhận lại gói seq={pkt.get('seq')}; thời gian phục hồi/gián đoạn: {recover_s:.1f}s)"
                 )
 
-                with state_lock:
-                    shared_state["rx_count"] += 1
-                    update_node_on_data(item)
-                    shared_state["records"].append(item)
-                    if len(shared_state["records"]) > 2000:
-                        shared_state["records"] = shared_state["records"][-2000:]
-    finally:
-        sock.close()
+            if node.first_seen_ts is None:
+                node.first_seen_ts = now
+            node.last_seen_ts = now
+            node.sender_addr = pkt.get("sender_addr", node.sender_addr)
+            node.hop_count = pkt.get("hop_count", node.hop_count)
+            if pkt_run:
+                node.run_id = pkt_run
+
+            is_dup = 0
+            if pkt["pkt_type"] == "STOP":
+                m_val = int(pkt.get("total_sent_m", self.expected_m))
+                pdr = round(min(100.0, (node.rx_unique / max(m_val, 1)) * 100.0), 2)
+                plr = round(max(0.0, 100.0 - pdr), 2)
+                rssi_avg = pkt.get("rssi_avg_dbm")
+                if rssi_avg is None:
+                    rssi_avg = node.avg_rssi()
+                node.stop_summary = {
+                    "ts": ts_str,
+                    "run_id": pkt_run,
+                    "total_sent_m": m_val,
+                    "count_rx": node.rx_unique,
+                    "ack_rx_count": pkt.get("ack_rx_count", 0),
+                    "pdr_pct": pdr,
+                    "plr_pct": plr,
+                    "rtt_min_ms": pkt.get("rtt_min_ms", 0.0),
+                    "rtt_avg_ms": pkt.get("rtt_avg_ms", node.avg_rtt() or 0.0),
+                    "rtt_max_ms": pkt.get("rtt_max_ms", 0.0),
+                    "rssi_avg_dbm": rssi_avg,
+                }
+                self._log_event(
+                    "SUMMARY", addr,
+                    f"GW_SUMMARY {addr}: M={m_val}, RX={node.rx_unique}, PDR={pdr}%, "
+                    f"PLR={plr}%, ACK_OK={pkt.get('ack_rx_count', 0)}, "
+                    f"RTT(min/avg/max)={node.stop_summary['rtt_min_ms']}/{node.stop_summary['rtt_avg_ms']}/{node.stop_summary['rtt_max_ms']}ms, "
+                    f"RSSI_avg={rssi_avg if rssi_avg is not None else 'NA'}dBm"
+                )
+            else:
+                seq = int(pkt.get("seq", 0))
+                if seq in node.seen_seqs:
+                    node.dup_count += 1
+                    is_dup = 1
+                else:
+                    if node.max_seq > 0 and seq > node.max_seq + 1:
+                        node.gap_count += (seq - node.max_seq - 1)
+                    node.seen_seqs.add(seq)
+                    node.rx_unique += 1
+                    if node.min_seq is None or seq < node.min_seq:
+                        node.min_seq = seq
+                    if seq > node.max_seq:
+                        node.max_seq = seq
+
+                t_c = pkt.get("temp_c")
+                rh = pkt.get("rh_pct")
+                rssi = pkt.get("rssi_dbm")
+                rtt = pkt.get("prev_rtt_ms")
+
+                if t_c is not None:
+                    node.last_temp = float(t_c)
+                    node.min_temp = node.last_temp if node.min_temp is None else min(node.min_temp, node.last_temp)
+                    node.max_temp = node.last_temp if node.max_temp is None else max(node.max_temp, node.last_temp)
+                if rh is not None:
+                    node.last_rh = float(rh)
+                    node.min_rh = node.last_rh if node.min_rh is None else min(node.min_rh, node.last_rh)
+                    node.max_rh = node.last_rh if node.max_rh is None else max(node.max_rh, node.last_rh)
+                if rssi is not None:
+                    node.last_rssi = float(rssi)
+                    node.rssi_vals.append(float(rssi))
+                if rtt is not None and float(rtt) > 0:
+                    node.last_rtt = float(rtt)
+                    node.rtt_vals.append(float(rtt))
+
+                node.history.append({
+                    "t": time_hms,
+                    "ts": round(elapsed, 1),
+                    "seq": seq,
+                    "temp_c": node.last_temp,
+                    "rh_pct": node.last_rh,
+                    "rssi_dbm": rssi if rssi is not None else node.last_rssi,
+                    "rtt_ms": float(rtt) if (rtt is not None and float(rtt) > 0) else None,
+                })
+
+            row = {
+                "timestamp": ts_str,
+                "elapsed_s": elapsed,
+                "session": self.session_name,
+                "pkt_type": pkt["pkt_type"],
+                "run_id": pkt_run,
+                "src_addr": addr,
+                "src_hex": pkt.get("src_hex", node.hex),
+                "sender_addr": pkt.get("sender_addr", ""),
+                "sender_hex": pkt.get("sender_hex", ""),
+                "dst_addr": pkt.get("dst_addr", "1"),
+                "hop_count": pkt.get("hop_count", 0),
+                "seq": pkt.get("seq", 0),
+                "temp_c": pkt.get("temp_c", "") if pkt.get("temp_c") is not None else "",
+                "rh_pct": pkt.get("rh_pct", "") if pkt.get("rh_pct") is not None else "",
+                "rssi_dbm": (
+                    pkt.get("rssi_dbm") if pkt.get("rssi_dbm") is not None
+                    else (pkt.get("rssi_avg_dbm") if pkt.get("rssi_avg_dbm") is not None else "")
+                ),
+                "prev_rtt_ms": (
+                    pkt.get("prev_rtt_ms") if pkt.get("prev_rtt_ms") is not None
+                    else (pkt.get("rtt_avg_ms") if pkt.get("rtt_avg_ms") is not None else "")
+                ),
+                "is_dup": is_dup,
+                "expected_m": node.denom_m(),
+                "rx_count": node.rx_unique,
+                "pdr_pct": node.pdr_pct(),
+                "plr_pct": node.plr_pct(),
+            }
+            self.recent_packets.appendleft(row)
+
+            try:
+                with open(self._csv_path, "a", newline="", encoding="utf-8-sig") as f:
+                    csv.writer(f).writerow([row[h] for h in CSV_HEADERS])
+            except OSError:
+                pass
+
+    def check_offline_watchdog(self) -> None:
+        """Called every 0.5s to trigger T6 OFFLINE alerts at exact NODE_OFFLINE_S."""
+        with self.lock:
+            now = time.time()
+            for addr, node in self.nodes.items():
+                if node.last_seen_ts is None or node.stop_summary is not None:
+                    continue
+                age = now - node.last_seen_ts
+                if not node.is_offline and age >= self.offline_s:
+                    node.is_offline = True
+                    node.offline_since_ts = now
+                    detect_s = round(age, 2)
+                    if self.sim_fault_start_ts is not None:
+                        detect_s = round(now - self.sim_fault_start_ts, 2)
+                    node.last_detect_s = detect_s
+                    self._log_event(
+                        "OFFLINE", addr,
+                        f"CẢNH BÁO ĐỎ: Nút {addr} mất tín hiệu {age:.1f}s (≥ {self.offline_s:.0f}s) — đạt chuẩn FR-05 (< 30s)!"
+                    )
+
+    def toggle_sim_relay_cut(self) -> bool:
+        with self.lock:
+            self.sim_relay_cut = not self.sim_relay_cut
+            if self.sim_relay_cut:
+                self.sim_fault_start_ts = time.time()
+                self.sim_fault_restore_ts = None
+                self._log_event("WARN", "1.1", "[SIM T6] Đã NGẮT nguồn Relay 1.1 — chờ cảnh báo OFFLINE (< 30s)...")
+            else:
+                self.sim_fault_restore_ts = time.time()
+                self._log_event("INFO", "1.1", "[SIM T6] Đã CẮM LẠI nguồn Relay 1.1 — chờ khôi phục tuyến 2-hop...")
+            return self.sim_relay_cut
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self.lock:
+            now = time.time()
+            ordered_keys = sorted(self.nodes.keys(), key=lambda k: (k.count("."), k))
+            nodes_out = [self.nodes[k].to_dict(now, self.offline_s) for k in ordered_keys]
+            offline_nodes = [n["addr"] for n in nodes_out if n["status"] == "OFFLINE"]
+            return {
+                "server_time": dt.datetime.now().strftime("%H:%M:%S"),
+                "session": self.session_name,
+                "csv_file": os.path.basename(self._csv_path),
+                "csv_path": self._csv_path,
+                "udp_port": self.udp_port,
+                "gateway_target": self.gateway_target,
+                "offline_s": self.offline_s,
+                "expected_m": self.expected_m,
+                "simulate": self.simulate,
+                "sim_relay_cut": self.sim_relay_cut,
+                "total_udp_rx": self.total_udp_rx,
+                "unknown_udp_rx": self.unknown_udp_rx,
+                "offline_nodes": offline_nodes,
+                "thresholds": THRESHOLDS,
+                "presets": TEST_PRESETS,
+                "nodes": nodes_out,
+                "recent_packets": list(self.recent_packets)[:30],
+                "events": list(self.events)[:25],
+            }
+
+    def read_csv_bytes(self) -> Tuple[str, bytes]:
+        with self.lock:
+            fname = os.path.basename(self._csv_path)
+            if os.path.exists(self._csv_path):
+                with open(self._csv_path, "rb") as f:
+                    return fname, f.read()
+            return fname, (",".join(CSV_HEADERS) + "\n").encode("utf-8-sig")
 
 
-HTML_PAGE = """<!DOCTYPE html>
+# ==============================================================================
+# 5. BACKGROUND THREADS (UDP LISTENER, HELLO KEEPALIVE, WATCHDOG, SIMULATOR)
+# ==============================================================================
+def bind_udp_socket(host: str, preferred_port: int) -> Tuple[socket.socket, int]:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, preferred_port))
+    except OSError as exc:
+        print(f"[UDP][WARN] Port {preferred_port} busy ({exc}); falling back to ephemeral port.")
+        sock.bind((host, 0))
+    actual_port = sock.getsockname()[1]
+    return sock, actual_port
+
+
+def hello_keepalive_loop(sock: socket.socket, gateway_ip: str, gateway_port: int) -> None:
+    """Periodically registers this PC's UDP IP:Port with ESP32 Gateway."""
+    target = (gateway_ip, gateway_port)
+    while True:
+        try:
+            sock.sendto(WSN_DASHBOARD_HELLO, target)
+        except OSError:
+            pass
+        time.sleep(PING_INTERVAL_S)
+
+
+def udp_listener_loop(store: DashboardStore, sock: socket.socket) -> None:
+    print(f"[UDP] Listening on 0.0.0.0:{store.udp_port} <-> Gateway {store.gateway_target}")
+    while True:
+        try:
+            data, addr = sock.recvfrom(2048)
+            pkt = parse_udp_payload(data)
+            if pkt is not None:
+                store.ingest_packet(pkt, peer_ip=addr[0])
+            else:
+                with store.lock:
+                    store.unknown_udp_rx += 1
+                hex_preview = " ".join(f"{b:02X}" for b in data[:32])
+                print(f"[UDP][WARN] Unrecognized {len(data)}B packet from {addr}: {hex_preview}")
+        except Exception as exc:
+            print(f"[UDP][ERR] {exc}")
+            time.sleep(0.2)
+
+
+def watchdog_loop(store: DashboardStore) -> None:
+    while True:
+        store.check_offline_watchdog()
+        time.sleep(0.5)
+
+
+def simulator_loop(store: DashboardStore, target_port: int) -> None:
+    """Sends real Big-Endian 27B DATA (0xD1) & 30B STOP (0xE1) packets over UDP."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    run_id = 0xEE455204
+    seq_map = {"1.1": 0, "1.1.1": 0, "1.1.2": 0}
+    prev_rtt_map = {"1.1": 0, "1.1.1": 0, "1.1.2": 0}
+    base_temp = {"1.1": 27.4, "1.1.1": 25.8, "1.1.2": 26.5}
+    base_rh = {"1.1": 64.0, "1.1.1": 68.5, "1.1.2": 66.2}
+    base_rssi = {"1.1": -56, "1.1.1": -65, "1.1.2": -69}
+    base_rtt = {"1.1": 9.5, "1.1.1": 18.2, "1.1.2": 20.6}
+    t0 = time.time()
+
+    print(f"[SIM] Sending Big-Endian 27B/30B firmware packets every {SAMPLE_PERIOD_S}s to 127.0.0.1:{target_port}")
+    time.sleep(0.8)
+    while True:
+        if not store.sim_relay_cut:
+            elapsed = time.time() - t0
+            for addr, src_b, sender_b, hop in [
+                ("1.1",   0x10, 0x10, 1),
+                ("1.1.1", 0x11, 0x10, 2),
+                ("1.1.2", 0x12, 0x10, 2),
+            ]:
+                seq_map[addr] += 1
+                seq = seq_map[addr]
+                if hop == 2 and random.random() < 0.02:
+                    continue
+                temp = base_temp[addr] + 0.6 * math.sin(elapsed / 25.0) + random.uniform(-0.12, 0.12)
+                rh = base_rh[addr] + 1.5 * math.cos(elapsed / 30.0) + random.uniform(-0.35, 0.35)
+                t_raw = max(0, min(65535, int(round((temp + 45.0) * 65535.0 / 175.0))))
+                rh_raw = max(0, min(65535, int(round(rh * 65535.0 / 100.0))))
+                rssi = int(base_rssi[addr] + random.randint(-3, 3))
+                prev_rtt_us = prev_rtt_map[addr]
+                next_rtt_ms = max(3.0, base_rtt[addr] + random.uniform(-2.5, 4.0))
+                prev_rtt_map[addr] = int(round(next_rtt_ms * 1000.0))
+
+                payload = struct.pack(
+                    DATA_STRUCT_FMT,
+                    PKT_TYPE_DATA, src_b, sender_b, 0x00, hop,
+                    run_id, seq, int(elapsed * 1000), WSN_SAMPLE_SIZE,
+                    t_raw, rh_raw, rssi, prev_rtt_us
+                )
+                sock.sendto(payload, ("127.0.0.1", target_port))
+
+                if hop == 2 and seq % store.expected_m == 0:
+                    stop_pkt = struct.pack(
+                        STOP_STRUCT_FMT,
+                        PKT_TYPE_STOP, src_b, sender_b, 0x00, hop,
+                        run_id, store.expected_m, seq,
+                        int(round(base_rtt[addr] * 1000.0)),
+                        int(round((base_rtt[addr] - 2.0) * 1000.0)),
+                        int(round((base_rtt[addr] + 6.0) * 1000.0)),
+                        base_rssi[addr],
+                    )
+                    sock.sendto(stop_pkt, ("127.0.0.1", target_port))
+        time.sleep(SAMPLE_PERIOD_S)
+
+
+# ==============================================================================
+# 6. SELF-CONTAINED OFFLINE HTML/CSS/JS DASHBOARD UI (ZERO CDN)
+# ==============================================================================
+INDEX_HTML = r"""<!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WSN SHT3x Live Dashboard (2-Hop Tree)</title>
-  <style>
-    :root {
-      --bg: #0b1120;
-      --card: #111827;
-      --card-border: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --temp: #fb7185;
-      --rh: #38bdf8;
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --danger: #f43f5e;
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 18px;
-    }
-    .container { max-width: 1380px; margin: 0 auto; }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .title-group h1 { font-size: 1.35rem; font-weight: 700; }
-    .meta { color: var(--muted); font-size: 0.84rem; margin-top: 4px; }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(52, 211, 153, 0.12);
-      color: var(--ok);
-      font-size: 0.78rem;
-      font-weight: 600;
-    }
-    .badge.offline { background: rgba(244, 63, 94, 0.16); color: var(--danger); }
-    .badge.stopped { background: rgba(56, 189, 248, 0.16); color: var(--rh); }
-    .dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: currentColor;
-      box-shadow: 0 0 8px currentColor;
-    }
-    .btn {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      padding: 9px 15px;
-      border-radius: 10px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .btn:hover { background: var(--accent-hover); }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WSN SHT3x Multi-Node Dashboard (2-Hop Tree) — Nhóm 04</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --card: #111827;
+    --card-border: #1f2937;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --cyan: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px 20px 28px;
+    line-height: 1.4;
+  }
+  .container { max-width: 1440px; margin: 0 auto; }
 
-    .alert-banner {
-      display: none;
-      background: rgba(244, 63, 94, 0.14);
-      border: 1px solid rgba(244, 63, 94, 0.45);
-      color: #fecdd3;
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
-      font-size: 0.88rem;
-      font-weight: 600;
-    }
-    .alert-banner.show { display: block; }
+  .topbar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; margin-bottom: 14px;
+  }
+  .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.2px; }
+  .brand .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; animation: pulse 1.6s infinite; }
+  .pill.warn { background: rgba(239, 68, 68, 0.18); color: #f87171; border-color: rgba(239, 68, 68, 0.5); }
+  .pill.warn .dot { background: #ef4444; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-    .summary-bar {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .nodes-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 14px;
-      margin-bottom: 18px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--card-border);
-      border-radius: 14px;
-      padding: 14px 16px;
-    }
-    .node-card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    .node-title {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 1rem;
-      font-weight: 700;
-    }
-    .swatch {
-      width: 11px; height: 11px; border-radius: 3px; display: inline-block;
-    }
-    .node-metrics {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 12px;
-      font-size: 0.84rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .metric-box {
-      background: rgba(255, 255, 255, 0.025);
-      border-radius: 8px;
-      padding: 8px 10px;
-    }
-    .metric-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; }
-    .metric-val { font-size: 1.12rem; font-weight: 700; margin-top: 2px; }
-    .metric-sub { color: var(--muted); font-size: 0.74rem; margin-top: 2px; }
+  .btn {
+    border: none; border-radius: 8px; padding: 8px 14px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: opacity 0.15s, transform 0.08s; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-success { background: #059669; color: #fff; }
+  .btn-danger  { background: #dc2626; color: #fff; }
+  .btn-amber   { background: #d97706; color: #fff; }
 
-    .card-label {
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      font-weight: 600;
-    }
-    .summary-val {
-      font-size: 1.45rem;
-      font-weight: 800;
-      margin-top: 4px;
-      font-variant-numeric: tabular-nums;
-    }
+  #alertBanner {
+    display: none;
+    background: linear-gradient(90deg, #991b1b, #dc2626);
+    border: 2px solid #fca5a5;
+    border-radius: 12px;
+    padding: 12px 18px;
+    margin-bottom: 14px;
+    align-items: center;
+    justify-content: space-between;
+    animation: flashBorder 1.1s infinite;
+  }
+  #alertBanner.show { display: flex; }
+  @keyframes flashBorder {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.65); }
+    50% { box-shadow: 0 0 22px 4px rgba(239,68,68,0.85); }
+  }
+  .alert-title { font-size: 16px; font-weight: 800; color: #fff; }
+  .alert-sub { font-size: 12.5px; color: #fee2e2; margin-top: 2px; }
 
-    .charts-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-    @media (max-width: 960px) {
-      .charts-grid { grid-template-columns: 1fr; }
-    }
-    .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-    .chart-box { height: 250px; position: relative; }
-    .chart-box.compact { height: 200px; }
+  .session-bar {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 14px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .session-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .session-group label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  select, input[type="text"], input[type="number"] {
+    background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 7px;
+    padding: 6px 10px; font-size: 12.5px; outline: none;
+  }
+  select:focus, input:focus { border-color: #3b82f6; }
 
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td {
-      padding: 9px 10px;
-      text-align: left;
-      border-bottom: 1px solid var(--card-border);
-      font-variant-numeric: tabular-nums;
-    }
-    th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
-    tr:hover td { background: rgba(255, 255, 255, 0.02); }
-  </style>
+  .nodes-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 14px; margin-bottom: 14px;
+  }
+  .node-card {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 14px 16px; position: relative; transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .node-card.offline {
+    border: 2px solid #ef4444;
+    background: linear-gradient(180deg, rgba(127,29,29,0.36), #111827 75%);
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+  }
+  .node-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .node-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .badge {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.3px;
+  }
+  .badge-online  { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+  .badge-offline { background: #dc2626; color: #fff; border: 1px solid #fca5a5; }
+  .badge-stopped { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+  .badge-wait    { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid #475569; }
+
+  .metrics-main { display: flex; gap: 18px; align-items: baseline; margin-bottom: 10px; }
+  .big-val { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .big-val.temp { color: #fb7185; }
+  .big-val.rh   { color: #38bdf8; }
+  .big-unit { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 2px; }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    background: #0b1220; border: 1px solid #1e293b; border-radius: 8px; padding: 8px;
+    font-size: 11.5px;
+  }
+  .stat-cell .k { color: var(--muted); font-size: 10.5px; }
+  .stat-cell .v { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .node-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 8px; font-size: 11.5px; color: var(--muted);
+  }
+  .node-alert-line {
+    margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #fca5a5;
+    background: rgba(220,38,38,0.22); border-radius: 6px; padding: 4px 8px;
+  }
+
+  .charts-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 14px;
+  }
+  @media (max-width: 960px) { .charts-grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .panel-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+  }
+  .panel-title { font-size: 13px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1; text-transform: uppercase; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: #cbd5e1; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  canvas.chart { width: 100%; height: 245px; display: block; }
+  canvas.chart-sm { width: 100%; height: 185px; display: block; }
+
+  .bottom-grid {
+    display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px;
+  }
+  @media (max-width: 1050px) { .bottom-grid { grid-template-columns: 1fr; } }
+  .table-wrap { overflow-x: auto; max-height: 280px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th {
+    text-align: left; padding: 7px 8px; color: var(--muted); font-size: 11px; text-transform: uppercase;
+    border-bottom: 1px solid #1f2937; position: sticky; top: 0; background: var(--card);
+  }
+  td { padding: 6px 8px; border-bottom: 1px solid rgba(31,41,55,0.65); white-space: nowrap; }
+  tr:hover td { background: rgba(59,130,246,0.06); }
+  .ev-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ev-item {
+    font-size: 12px; padding: 7px 10px; border-radius: 8px; background: #0f172a;
+    border-left: 3px solid #3b82f6;
+  }
+  .ev-item.OFFLINE  { border-left-color: #ef4444; background: rgba(127,29,29,0.28); }
+  .ev-item.RECOVERY { border-left-color: #10b981; background: rgba(6,78,59,0.28); }
+  .ev-item.SUMMARY  { border-left-color: #f59e0b; background: rgba(120,53,15,0.24); }
+  .ev-item.WARN     { border-left-color: #f59e0b; }
+  .ev-meta { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="title-group">
-        <h1>WSN SHT3x Multi-Node Dashboard</h1>
-        <div class="meta" id="meta-info">Äang káº¿t ná»‘i...</div>
-      </div>
-      <div style="display:flex; align-items:center; gap:10px;">
-        <span class="badge"><span class="dot"></span> LIVE UDP</span>
-        <a class="btn" href="/download.csv" download="wsn_sht3x_export.csv">â¬‡ Download CSV</a>
-      </div>
-    </header>
+<div class="container">
+  <div class="topbar">
+    <div class="brand">
+      <h1>WSN SHT3x Multi-Node Gateway Dashboard (2-Hop Tree)</h1>
+      <div class="sub" id="subInfo">UDP :5001 <-> Gateway 192.168.4.1:5000 • NODE_OFFLINE_S = 20.0s (FR-05) • Auto-CSV</div>
+    </div>
+    <div class="top-actions">
+      <div class="pill" id="livePill"><span class="dot"></span><span id="liveText">LIVE UDP</span></div>
+      <button class="btn btn-amber" id="simCutBtn" style="display:none" onclick="toggleSimCut()">⚡ Mô phỏng T6: Ngắt Relay 1.1</button>
+      <a class="btn btn-primary" href="/download.csv" id="dlCsvBtn">⬇ Download CSV</a>
+    </div>
+  </div>
 
-    <div class="alert-banner" id="alert-banner"></div>
+  <div id="alertBanner">
+    <div>
+      <div class="alert-title" id="alertBannerTitle">🚨 CẢNH BÁO MẤT KẾT NỐI NÚT / RELAY (OFFLINE)</div>
+      <div class="alert-sub" id="alertBannerSub">Phát hiện mất tín hiệu vượt ngưỡng 20s (&lt; 30s theo FR-05)</div>
+    </div>
+    <div style="font-size:13px;font-weight:800;color:#fff" id="alertBannerClock"></div>
+  </div>
 
-    <section class="summary-bar">
-      <div class="card">
-        <div class="card-label">Sá»‘ nÃºt hoáº¡t Ä‘á»™ng</div>
-        <div class="summary-val" id="sum-nodes" style="color:var(--ok);">0</div>
-      </div>
-      <div class="card">
-        <div class="card-label">Tá»•ng gÃ³i nháº­n (RX)</div>
-        <div class="summary-val" id="sum-rx">0</div>
-      </div>
-      <div class="card">
-        <div class="card-label">GÃ³i trÃ¹ng (DUP) / Rá»›t (GAP)</div>
-        <div class="summary-val" id="sum-dupgap" style="color:var(--warn);">0 / 0</div>
-      </div>
-      <div class="card">
-        <div class="card-label">PDR trung bÃ¬nh máº¡ng</div>
-        <div class="summary-val" id="sum-pdr" style="color:var(--rh);">-- %</div>
-      </div>
-    </section>
+  <div class="session-bar">
+    <div class="session-group">
+      <label for="presetSelect">Bài test:</label>
+      <select id="presetSelect" onchange="document.getElementById('sessionInput').value = this.value"></select>
+      <label for="sessionInput">Tên file CSV:</label>
+      <input type="text" id="sessionInput" value="T3" style="width:140px" />
+      <label for="mInput">M (gói):</label>
+      <input type="number" id="mInput" value="50" min="1" max="10000" style="width:72px" />
+      <button class="btn btn-success" onclick="startSession()">▶ Bắt đầu phiên mới (Reset &amp; Ghi CSV)</button>
+    </div>
+    <div class="session-group" style="font-size:12px;color:#94a3b8">
+      <span>Đang ghi: <strong style="color:#38bdf8" id="activeCsvLabel">T3.csv</strong></span>
+      <span>•</span>
+      <span>Tổng gói UDP: <strong style="color:#f8fafc" id="totalRxLabel">0</strong></span>
+      <span>•</span>
+      <span id="serverClock">--:--:--</span>
+    </div>
+  </div>
 
-    <section class="nodes-grid" id="nodes-grid">
-      <div class="card" style="color:var(--muted); text-align:center;">Äang chá» gÃ³i tin tá»« cÃ¡c nÃºt cáº£m biáº¿n...</div>
-    </section>
+  <div class="nodes-grid" id="nodesGrid"></div>
 
-    <section class="charts-grid">
-      <div class="card">
-        <div class="chart-header">
-          <div class="card-label">Nhiá»‡t Ä‘á»™ (Â°C) â€” Äa nÃºt (NgÆ°á»¡ng 35Â°C)</div>
-          <div class="legend" id="legend-temp"></div>
-        </div>
-        <div class="chart-box"><canvas id="tempChart"></canvas></div>
+  <div class="charts-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Biểu đồ Nhiệt độ (°C) — Đa nút thời gian thực</span>
+        <div class="legend" id="legendTemp"></div>
       </div>
-      <div class="card">
-        <div class="chart-header">
-          <div class="card-label">Äá»™ áº©m (% RH) â€” Äa nÃºt (NgÆ°á»¡ng 80%)</div>
-          <div class="legend" id="legend-rh"></div>
-        </div>
-        <div class="chart-box"><canvas id="rhChart"></canvas></div>
+      <canvas id="chartTemp" class="chart"></canvas>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Biểu đồ Độ ẩm (% RH) — Đa nút thời gian thực</span>
+        <div class="legend" id="legendRh"></div>
       </div>
-    </section>
+      <canvas id="chartRh" class="chart"></canvas>
+    </div>
+  </div>
 
-    <section class="charts-grid">
-      <div class="card">
-        <div class="chart-header">
-          <div class="card-label">CÆ°á»ng Ä‘á»™ tÃ­n hiá»‡u RSSI (dBm)</div>
-          <div class="legend" id="legend-rssi"></div>
-        </div>
-        <div class="chart-box compact"><canvas id="rssiChart"></canvas></div>
+  <div class="charts-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Cường độ tín hiệu RSSI (dBm) — Theo dõi T5</span>
+        <div class="legend" id="legendRssi"></div>
       </div>
-      <div class="card">
-        <div class="chart-header">
-          <div class="card-label">Äá»™ trá»… khá»© há»“i RTT (ms)</div>
-          <div class="legend" id="legend-rtt"></div>
-        </div>
-        <div class="chart-box compact"><canvas id="rttChart"></canvas></div>
+      <canvas id="chartRssi" class="chart-sm"></canvas>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Độ trễ khứ hồi Prev RTT (ms) — Theo dõi T3 / T4</span>
+        <div class="legend" id="legendRtt"></div>
       </div>
-    </section>
+      <canvas id="chartRtt" class="chart-sm"></canvas>
+    </div>
+  </div>
 
-    <section class="card">
-      <div class="card-label" style="margin-bottom:10px;">GÃ³i tin gáº§n nháº¥t</div>
+  <div class="bottom-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Gói tin gần nhất (27B DATA / 30B STOP)</span>
+        <span style="font-size:11.5px;color:#94a3b8">Hiển thị tối đa 30 gói mới nhất</span>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Thá»i gian</th>
-              <th>Node (Src)</th>
-              <th>Sender</th>
-              <th>Hop</th>
-              <th>Seq</th>
-              <th>RSSI (dBm)</th>
-              <th>RTT (ms)</th>
-              <th>Nhiá»‡t Ä‘á»™ (Â°C)</th>
-              <th>Äá»™ áº©m (% RH)</th>
+              <th>Thời gian</th><th>Loại</th><th>Src</th><th>Sender</th><th>Hop</th>
+              <th>Seq</th><th>Nhiệt độ</th><th>Độ ẩm</th><th>RSSI</th><th>RTT</th><th>PDR</th>
             </tr>
           </thead>
-          <tbody id="log-body">
-            <tr><td colspan="9" style="color:var(--muted); text-align:center;">ChÆ°a cÃ³ dá»¯ liá»‡u...</td></tr>
-          </tbody>
+          <tbody id="pktBody"></tbody>
         </table>
       </div>
-    </section>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Nhật ký Cảnh báo T6 (OFFLINE / Khôi phục) &amp; GW_SUMMARY</span>
+      </div>
+      <div class="ev-list" id="eventsList"></div>
+    </div>
   </div>
+</div>
 
-  <script>
-    const PALETTE = ["#fb7185", "#38bdf8", "#34d399", "#fbbf24", "#a78bfa", "#f472b6"];
-    const TEMP_MAX = 35.0;
-    const RH_MAX = 80.0;
-    let latestState = null;
+<script>
+let presetsLoaded = false;
 
-    function colorForIndex(idx) {
-      return PALETTE[idx % PALETTE.length];
+function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, thresholdVal) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const W = rect.width;
+  const H = rect.height;
+
+  const padL = 52, padR = 16, padT = 14, padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  ctx.clearRect(0, 0, W, H);
+
+  let allVals = [];
+  const series = [];
+  for (const n of nodes) {
+    const pts = (n.history || []).filter(p => p[field] !== null && p[field] !== undefined);
+    if (pts.length > 0) {
+      series.push({ node: n, pts });
+      for (const p of pts) allVals.push(Number(p[field]));
     }
+  }
 
-    function drawMultiLineChart(canvasId, seriesList, unit, thresholdVal, thresholdColor) {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.max(220, Math.floor(rect.width));
-      const h = Math.max(160, Math.floor(rect.height));
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        canvas.style.width = w + "px";
-        canvas.style.height = h + "px";
-      }
-      const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
+  let yMin = fixedMin, yMax = fixedMax;
+  if (allVals.length > 0) {
+    const dMin = Math.min(...allVals);
+    const dMax = Math.max(...allVals);
+    const span = Math.max(dMax - dMin, 1.0);
+    yMin = (fixedMin !== null) ? Math.min(fixedMin, dMin - span * 0.1) : dMin - span * 0.15;
+    yMax = (fixedMax !== null) ? Math.max(fixedMax, dMax + span * 0.1) : dMax + span * 0.15;
+  } else {
+    yMin = (fixedMin !== null) ? fixedMin : 0;
+    yMax = (fixedMax !== null) ? fixedMax : 100;
+  }
+  if (Math.abs(yMax - yMin) < 0.01) { yMin -= 1; yMax += 1; }
 
-      const padL = 56, padR = 16, padT = 14, padB = 26;
-      const plotW = w - padL - padR;
-      const plotH = h - padT - padB;
+  const gridSteps = 5;
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i <= gridSteps; i++) {
+    const frac = i / gridSteps;
+    const y = padT + plotH * (1 - frac);
+    const val = yMin + (yMax - yMin) * frac;
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(W - padR, y);
+    ctx.stroke();
 
-      const allVals = [];
-      let maxLen = 0;
-      let refLabels = [];
-      for (const s of seriesList) {
-        if (s.points.length > maxLen) {
-          maxLen = s.points.length;
-          refLabels = s.points.map(p => p.t);
-        }
-        for (const p of s.points) {
-          if (p.v !== null && p.v !== undefined) allVals.push(p.v);
-        }
-      }
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(val.toFixed(1), padL - 7, y);
+  }
 
-      if (allVals.length === 0) {
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "13px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("ChÆ°a cÃ³ dá»¯ liá»‡u...", w / 2, h / 2);
-        return;
-      }
+  if (thresholdVal !== null && thresholdVal !== undefined && thresholdVal >= yMin && thresholdVal <= yMax) {
+    const ty = padT + (1 - (thresholdVal - yMin) / (yMax - yMin)) * plotH;
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.65)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(padL, ty);
+    ctx.lineTo(W - padR, ty);
+    ctx.stroke();
+    ctx.restore();
+  }
 
-      let minV = Math.min(...allVals);
-      let maxV = Math.max(...allVals);
-      if (thresholdVal !== null && thresholdVal !== undefined) {
-        maxV = Math.max(maxV, thresholdVal);
-      }
-      if (maxV - minV < 1.0) {
-        minV -= 1.0;
-        maxV += 1.0;
-      } else {
-        const m = (maxV - minV) * 0.12;
-        minV -= m;
-        maxV += m;
-      }
+  if (series.length === 0) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Đang chờ dữ liệu UDP từ Gateway / các nút...", padL + plotW / 2, padT + plotH / 2);
+    return;
+  }
 
-      const yOf = (v) => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
-
-      // LÆ°á»›i ngang + nhÃ£n Y
-      ctx.strokeStyle = "rgba(148,163,184,0.14)";
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "11px sans-serif";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "middle";
-      for (let i = 0; i <= 4; i++) {
-        const y = padT + (plotH * i) / 4;
-        const val = maxV - ((maxV - minV) * i) / 4;
-        ctx.beginPath();
-        ctx.moveTo(padL, y);
-        ctx.lineTo(padL + plotW, y);
-        ctx.stroke();
-        ctx.fillText(val.toFixed(1) + unit, padL - 6, y);
-      }
-
-      // ÄÆ°á»ng ngÆ°á»¡ng cáº£nh bÃ¡o (náº¿u cÃ³)
-      if (thresholdVal !== null && thresholdVal !== undefined) {
-        const ty = yOf(thresholdVal);
-        if (ty >= padT && ty <= padT + plotH) {
-          ctx.save();
-          ctx.setLineDash([6, 4]);
-          ctx.strokeStyle = thresholdColor || "#f43f5e";
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(padL, ty);
-          ctx.lineTo(padL + plotW, ty);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-
-      // Váº½ tá»«ng Ä‘Æ°á»ng cá»§a tá»«ng Node ID
-      for (const s of seriesList) {
-        const pts = s.points;
-        if (pts.length === 0) continue;
-        const xOf = (i) => pts.length === 1
-          ? padL + plotW / 2
-          : padL + (plotW * i) / (pts.length - 1);
-
-        ctx.beginPath();
-        let started = false;
-        for (let i = 0; i < pts.length; i++) {
-          if (pts[i].v === null || pts[i].v === undefined) {
-            started = false;
-            continue;
-          }
-          const x = xOf(i), y = yOf(pts[i].v);
-          if (!started) {
-            ctx.moveTo(x, y);
-            started = true;
-          } else {
-            ctx.lineTo(x, y);
-          }
-        }
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.fillStyle = s.color;
-        for (let i = 0; i < pts.length; i++) {
-          if (pts[i].v === null || pts[i].v === undefined) continue;
-          ctx.beginPath();
-          ctx.arc(xOf(i), yOf(pts[i].v), 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // NhÃ£n thá»i gian trá»¥c X
-      if (refLabels.length > 0) {
-        ctx.fillStyle = "#94a3b8";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        const ticks = Math.min(5, refLabels.length);
-        for (let t = 0; t < ticks; t++) {
-          const idx = ticks === 1 ? 0 : Math.round((t * (refLabels.length - 1)) / (ticks - 1));
-          const x = refLabels.length === 1
-            ? padL + plotW / 2
-            : padL + (plotW * idx) / (refLabels.length - 1);
-          ctx.fillText(refLabels[idx], x, padT + plotH + 7);
-        }
-      }
+  let minTs = Infinity, maxTs = -Infinity;
+  for (const s of series) {
+    for (const p of s.pts) {
+      if (p.ts < minTs) minTs = p.ts;
+      if (p.ts > maxTs) maxTs = p.ts;
     }
+  }
+  if (maxTs <= minTs) maxTs = minTs + 2;
 
-    function renderAll(data) {
-      document.getElementById("meta-info").textContent =
-        `UDP :${data.udp_port} â‡„ Gateway ${data.gateway_target} Â· Auto-log: ${data.csv_file}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const xTicks = 5;
+  for (let i = 0; i <= xTicks; i++) {
+    const frac = i / xTicks;
+    const x = padL + plotW * frac;
+    const tSec = minTs + (maxTs - minTs) * frac;
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(tSec.toFixed(0) + "s", x, H - padB + 7);
+  }
 
-      const nodes = data.nodes || [];
-      const onlineCount = nodes.filter(n => !n.is_offline).length;
-      document.getElementById("sum-nodes").textContent = `${onlineCount} / ${nodes.length}`;
-      document.getElementById("sum-rx").textContent = `${data.rx_count}`;
-      document.getElementById("sum-dupgap").textContent = `${data.dup_count} / ${data.gap_count}`;
-      if (nodes.length > 0) {
-        const avgPdr = nodes.reduce((a, n) => a + n.pdr_pct, 0) / nodes.length;
-        document.getElementById("sum-pdr").textContent = `${avgPdr.toFixed(1)} %`;
-      }
-
-      // Cáº£nh bÃ¡o vÆ°á»£t ngÆ°á»¡ng / máº¥t nÃºt (FR-04, FR-05)
-      const alerts = [];
-      for (const n of nodes) {
-        if (n.is_offline) alerts.push(`âš  Máº¥t tÃ­n hiá»‡u nÃºt ${n.src_id} (${n.offline_s}s)`);
-        if (n.temp_c > TEMP_MAX) alerts.push(`ðŸ”¥ NÃºt ${n.src_id} quÃ¡ nhiá»‡t: ${n.temp_c.toFixed(2)} Â°C (> ${TEMP_MAX}Â°C)`);
-        if (n.rh_pct > RH_MAX) alerts.push(`ðŸ’§ NÃºt ${n.src_id} Ä‘á»™ áº©m cao: ${n.rh_pct.toFixed(2)} % (> ${RH_MAX}%)`);
-      }
-      const banner = document.getElementById("alert-banner");
-      if (alerts.length > 0) {
-        banner.textContent = alerts.join("  |  ");
-        banner.classList.add("show");
-      } else {
-        banner.classList.remove("show");
-      }
-
-      // Render tháº» KPI cho tá»«ng Node
-      const grid = document.getElementById("nodes-grid");
-      if (nodes.length > 0) {
-        grid.innerHTML = nodes.map((n, idx) => {
-          const color = colorForIndex(idx);
-          const statusCls = n.stopped ? "stopped" : (n.is_offline ? "offline" : "");
-          const statusTxt = n.stopped
-            ? `DONE (M=${n.expected})`
-            : (n.is_offline ? `OFFLINE (${n.offline_s}s)` : `ONLINE Â· ${n.hop_count}-hop`);
-          const rssiTxt = n.rssi_dbm !== null ? `${n.rssi_dbm} dBm` : "--";
-          const rssiAvgTxt = n.rssi_avg_dbm !== null ? `Avg: ${n.rssi_avg_dbm} dBm` : "Avg: --";
-          const rttTxt = n.rtt_ms !== null ? `${n.rtt_ms.toFixed(2)} ms` : "--";
-          const rttAvgTxt = n.rtt_avg_ms !== null ? `Avg: ${n.rtt_avg_ms.toFixed(2)} ms` : "Avg: --";
-          return `
-            <div class="card">
-              <div class="node-card-header">
-                <div class="node-title">
-                  <span class="swatch" style="background:${color};"></span>
-                  Node ${n.src_id}
-                  <span style="font-size:0.76rem; color:var(--muted); font-weight:500;">via ${n.sender_id}</span>
-                </div>
-                <span class="badge ${statusCls}"><span class="dot"></span> ${statusTxt}</span>
-              </div>
-              <div class="node-metrics">
-                <div class="metric-box">
-                  <div class="metric-label">Nhiá»‡t Ä‘á»™</div>
-                  <div class="metric-val" style="color:var(--temp);">${n.temp_c.toFixed(2)} Â°C</div>
-                  <div class="metric-sub">${n.temp_min.toFixed(1)} â€“ ${n.temp_max.toFixed(1)} Â°C</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">Äá»™ áº©m</div>
-                  <div class="metric-val" style="color:var(--rh);">${n.rh_pct.toFixed(2)} %</div>
-                  <div class="metric-sub">${n.rh_min.toFixed(1)} â€“ ${n.rh_max.toFixed(1)} %</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">PDR / PLR</div>
-                  <div class="metric-val" style="color:var(--ok);">${n.pdr_pct.toFixed(1)}% / ${n.plr_pct.toFixed(1)}%</div>
-                  <div class="metric-sub">RX: ${n.rx_count}/${n.expected} Â· Seq: ${n.last_seq}</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">RSSI / RTT</div>
-                  <div class="metric-val" style="font-size:0.98rem;">${rssiTxt} Â· ${rttTxt}</div>
-                  <div class="metric-sub">${rssiAvgTxt} | ${rttAvgTxt}</div>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join("");
-      }
-
-      // Legend & Multi-line Charts
-      const legendHtml = nodes.map((n, idx) =>
-        `<span class="legend-item"><span class="swatch" style="background:${colorForIndex(idx)};"></span>${n.src_id} (${n.hop_count}-hop)</span>`
-      ).join("");
-      for (const id of ["legend-temp", "legend-rh", "legend-rssi", "legend-rtt"]) {
-        document.getElementById(id).innerHTML = legendHtml;
-      }
-
-      drawMultiLineChart(
-        "tempChart",
-        nodes.map((n, idx) => ({ color: colorForIndex(idx), points: n.history.map(p => ({ t: p.t, v: p.temp_c })) })),
-        "Â°C", TEMP_MAX, "#f43f5e"
-      );
-      drawMultiLineChart(
-        "rhChart",
-        nodes.map((n, idx) => ({ color: colorForIndex(idx), points: n.history.map(p => ({ t: p.t, v: p.rh_pct })) })),
-        "%", RH_MAX, "#38bdf8"
-      );
-      drawMultiLineChart(
-        "rssiChart",
-        nodes.map((n, idx) => ({ color: colorForIndex(idx), points: n.history.map(p => ({ t: p.t, v: p.rssi_dbm })) })),
-        "dBm", null, null
-      );
-      drawMultiLineChart(
-        "rttChart",
-        nodes.map((n, idx) => ({ color: colorForIndex(idx), points: n.history.map(p => ({ t: p.t, v: p.rtt_ms })) })),
-        "ms", null, null
-      );
-
-      // Báº£ng gÃ³i tin gáº§n nháº¥t
-      const recs = data.records || [];
-      if (recs.length > 0) {
-        document.getElementById("log-body").innerHTML = recs.slice(-12).reverse().map(r => `
-          <tr>
-            <td>${r.timestamp}</td>
-            <td><strong>${r.src_id}</strong></td>
-            <td>${r.sender_id}</td>
-            <td>${r.hop_count}</td>
-            <td>${r.seq}</td>
-            <td>${r.rssi_dbm !== null && r.rssi_dbm !== undefined ? r.rssi_dbm : "-"}</td>
-            <td>${r.prev_rtt_ms !== null && r.prev_rtt_ms !== undefined ? r.prev_rtt_ms.toFixed(2) : "-"}</td>
-            <td style="color:#fb7185; font-weight:600;">${r.temp_c.toFixed(2)}</td>
-            <td style="color:#38bdf8; font-weight:600;">${r.rh_pct.toFixed(2)}</td>
-          </tr>
-        `).join("");
-      }
-    }
-
-    async function refreshDashboard() {
-      try {
-        const res = await fetch("/api/state", { cache: "no-store" });
-        latestState = await res.json();
-        renderAll(latestState);
-      } catch (e) {
-        // Bá» qua lá»—i táº¡m thá»i khi khá»Ÿi Ä‘á»™ng
-      }
-    }
-
-    window.addEventListener("resize", () => {
-      if (latestState) renderAll(latestState);
+  for (const s of series) {
+    ctx.strokeStyle = s.node.color;
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    let lastX = 0, lastY = 0;
+    s.pts.forEach((p, idx) => {
+      const x = padL + ((p.ts - minTs) / (maxTs - minTs)) * plotW;
+      const y = padT + (1 - (Number(p[field]) - yMin) / (yMax - yMin)) * plotH;
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+      lastX = x; lastY = y;
     });
+    ctx.stroke();
 
-    setInterval(refreshDashboard, 500);
-    refreshDashboard();
-  </script>
+    ctx.fillStyle = s.node.color;
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderLegend(elId, nodes) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = nodes.map(n =>
+    `<span class="legend-item"><span class="swatch" style="background:${n.color}"></span>${n.addr}</span>`
+  ).join("");
+}
+
+function fmt(val, digits = 2, suffix = "") {
+  if (val === null || val === undefined || val === "") return "--";
+  return Number(val).toFixed(digits) + suffix;
+}
+
+function renderState(data) {
+  if (!presetsLoaded && data.presets) {
+    const sel = document.getElementById("presetSelect");
+    sel.innerHTML = data.presets.map(p => `<option value="${p}">${p}</option>`).join("");
+    sel.value = data.session;
+    document.getElementById("sessionInput").value = data.session;
+    document.getElementById("mInput").value = data.expected_m;
+    presetsLoaded = true;
+  }
+
+  document.getElementById("subInfo").textContent =
+    `UDP :${data.udp_port} <-> Gateway ${data.gateway_target} • NODE_OFFLINE_S = ${data.offline_s.toFixed(1)}s (FR-05 < 30s) • Auto-log: ${data.csv_file}` +
+    (data.simulate ? " • [SIMULATION MODE]" : "");
+  document.getElementById("activeCsvLabel").textContent = data.csv_file;
+  document.getElementById("totalRxLabel").textContent = data.total_udp_rx;
+  document.getElementById("serverClock").textContent = data.server_time;
+
+  const simBtn = document.getElementById("simCutBtn");
+  if (data.simulate) {
+    simBtn.style.display = "inline-flex";
+    if (data.sim_relay_cut) {
+      simBtn.className = "btn btn-success";
+      simBtn.textContent = "🔌 Mô phỏng T6: Cắm lại Relay 1.1";
+    } else {
+      simBtn.className = "btn btn-danger";
+      simBtn.textContent = "⚡ Mô phỏng T6: Ngắt Relay 1.1";
+    }
+  }
+
+  const banner = document.getElementById("alertBanner");
+  const pill = document.getElementById("livePill");
+  const liveText = document.getElementById("liveText");
+  if (data.offline_nodes && data.offline_nodes.length > 0) {
+    banner.classList.add("show");
+    document.getElementById("alertBannerTitle").textContent =
+      `🚨 CẢNH BÁO OFFLINE: Mất tín hiệu từ nút ${data.offline_nodes.join(", ")}`;
+    document.getElementById("alertBannerSub").textContent =
+      `Đã vượt ngưỡng NODE_OFFLINE_S = ${data.offline_s.toFixed(0)}s (đạt yêu cầu FR-05 < 30s). Kiểm tra nguồn Relay 1.1 hoặc liên kết Wi-Fi!`;
+    document.getElementById("alertBannerClock").textContent = data.server_time;
+    pill.classList.add("warn");
+    liveText.textContent = `ALERT: ${data.offline_nodes.length} OFFLINE`;
+  } else {
+    banner.classList.remove("show");
+    pill.classList.remove("warn");
+    liveText.textContent = data.simulate ? "SIM UDP LIVE" : "LIVE UDP";
+  }
+
+  const grid = document.getElementById("nodesGrid");
+  grid.innerHTML = data.nodes.map(n => {
+    const isOff = n.status === "OFFLINE";
+    const badgeCls = isOff ? "badge-offline"
+      : (n.status === "ONLINE" ? "badge-online"
+      : (n.status === "STOPPED" ? "badge-stopped" : "badge-wait"));
+    const routeTxt = n.hop_count
+      ? `src=${n.addr} → sender=${n.sender_addr || "--"} (hop=${n.hop_count})`
+      : `${n.role} (${n.hex})`;
+    const ageTxt = n.last_seen_age_s !== null ? `${n.last_seen_age_s.toFixed(1)}s trước` : "Chưa có gói";
+    const alertHtml = n.alerts && n.alerts.length
+      ? `<div class="node-alert-line">⚠ ${n.alerts.join(" • ")}</div>`
+      : "";
+    const t6Info = (n.last_detect_s !== null || n.last_recover_s !== null)
+      ? `<span style="color:#fbbf24">T6: detect=${n.last_detect_s ?? "--"}s | rec=${n.last_recover_s ?? "--"}s</span>`
+      : `<span>Run: ${n.run_id || "--"}</span>`;
+    return `
+      <div class="node-card ${isOff ? "offline" : ""}">
+        <div class="node-head">
+          <div class="node-title">
+            <span class="swatch" style="background:${n.color}"></span>
+            <span>${n.label}</span>
+          </div>
+          <span class="badge ${badgeCls}">${n.status}</span>
+        </div>
+        <div class="metrics-main">
+          <div><span class="big-val temp">${fmt(n.last_temp, 2)}</span><span class="big-unit">°C</span></div>
+          <div><span class="big-val rh">${fmt(n.last_rh, 2)}</span><span class="big-unit">%RH</span></div>
+        </div>
+        <div class="stats-row">
+          <div class="stat-cell"><div class="k">PDR / PLR</div><div class="v" style="color:${n.pdr_pct >= 90 ? '#34d399' : '#f87171'}">${fmt(n.pdr_pct, 1, "%")}</div></div>
+          <div class="stat-cell"><div class="k">RX / M</div><div class="v">${n.rx_unique}/${n.expected_m}</div></div>
+          <div class="stat-cell"><div class="k">RSSI (avg)</div><div class="v">${fmt(n.last_rssi, 0)} (${fmt(n.avg_rssi, 0)})</div></div>
+          <div class="stat-cell"><div class="k">RTT ms (avg)</div><div class="v">${fmt(n.last_rtt, 1)} (${fmt(n.avg_rtt, 1)})</div></div>
+        </div>
+        <div class="node-foot">
+          <span>${routeTxt}</span>
+          <span>Last seen: <strong style="color:${isOff ? '#f87171' : '#e2e8f0'}">${ageTxt}</strong></span>
+        </div>
+        <div class="node-foot" style="margin-top:3px">
+          <span>DUP: ${n.dup_count} • GAP: ${n.gap_count} • MaxSeq: ${n.max_seq}</span>
+          ${t6Info}
+        </div>
+        ${alertHtml}
+      </div>
+    `;
+  }).join("");
+
+  renderLegend("legendTemp", data.nodes);
+  renderLegend("legendRh", data.nodes);
+  renderLegend("legendRssi", data.nodes);
+  renderLegend("legendRtt", data.nodes);
+
+  drawMultiLineChart("chartTemp", data.nodes, "temp_c", "°C", null, null, data.thresholds.temp_high);
+  drawMultiLineChart("chartRh", data.nodes, "rh_pct", "%", null, null, data.thresholds.rh_high);
+  drawMultiLineChart("chartRssi", data.nodes, "rssi_dbm", "dBm", -95, -35, data.thresholds.rssi_low);
+  drawMultiLineChart("chartRtt", data.nodes, "rtt_ms", "ms", 0, null, null);
+
+  const tbody = document.getElementById("pktBody");
+  tbody.innerHTML = (data.recent_packets || []).map(p => `
+    <tr>
+      <td>${(p.timestamp || "").split(" ")[1] || p.timestamp}</td>
+      <td><strong style="color:${p.pkt_type === 'STOP' ? '#f59e0b' : '#38bdf8'}">${p.pkt_type}</strong></td>
+      <td><strong>${p.src_addr}</strong></td>
+      <td>${p.sender_addr}</td>
+      <td>${p.hop_count}</td>
+      <td>${p.seq}${p.is_dup ? ' <span style="color:#f59e0b">(DUP)</span>' : ''}</td>
+      <td style="color:#fb7185">${p.temp_c !== "" ? fmt(p.temp_c, 2, " °C") : "--"}</td>
+      <td style="color:#38bdf8">${p.rh_pct !== "" ? fmt(p.rh_pct, 2, " %") : "--"}</td>
+      <td>${p.rssi_dbm !== "" ? fmt(p.rssi_dbm, 0, " dBm") : "--"}</td>
+      <td>${p.prev_rtt_ms !== "" ? fmt(p.prev_rtt_ms, 1, " ms") : "--"}</td>
+      <td>${fmt(p.pdr_pct, 1, "%")}</td>
+    </tr>
+  `).join("");
+
+  const evEl = document.getElementById("eventsList");
+  evEl.innerHTML = (data.events || []).map(e => `
+    <div class="ev-item ${e.level}">
+      <div class="ev-meta">${e.ts} (+${e.elapsed_s}s) • [${e.level}] • Node ${e.node}</div>
+      <div>${e.message}</div>
+    </div>
+  `).join("");
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (r.ok) {
+      const data = await r.json();
+      renderState(data);
+    }
+  } catch (e) {}
+}
+
+async function startSession() {
+  const name = document.getElementById("sessionInput").value.trim() || "T3";
+  const m = parseInt(document.getElementById("mInput").value || "50", 10);
+  await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session: name, expected_m: m })
+  });
+  poll();
+}
+
+async function toggleSimCut() {
+  await fetch("/api/sim/toggle_relay", { method: "POST" });
+  poll();
+}
+
+poll();
+setInterval(poll, 1000);
+</script>
 </body>
 </html>
 """
 
 
-def make_handler(tmp_export_path: Path):
-    class DashboardHandler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            parsed = urlparse(self.path)
-            if parsed.path in ("/", "/index.html"):
-                body = HTML_PAGE.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+# ==============================================================================
+# 7. HTTP SERVER
+# ==============================================================================
+class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
-            elif parsed.path == "/api/state":
-                with state_lock:
-                    payload = {
-                        "records": shared_state["records"][-50:],
-                        "nodes": build_nodes_snapshot(),
-                        "rx_count": shared_state["rx_count"],
-                        "dup_count": shared_state["dup_count"],
-                        "gap_count": shared_state["gap_count"],
-                        "gateway_target": shared_state["gateway_target"],
-                        "udp_port": shared_state["udp_port"],
-                        "csv_file": shared_state["csv_file"],
-                    }
-                body = json.dumps(payload).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
 
-            elif parsed.path == "/download.csv":
-                if CSV_PATH.exists():
-                    shutil.copy2(CSV_PATH, tmp_export_path)
-                    body = tmp_export_path.read_bytes()
-                else:
-                    with state_lock:
-                        recs = list(shared_state["records"])
-                    buf = io.StringIO()
-                    writer = csv.DictWriter(buf, fieldnames=CSV_FIELDS)
-                    writer.writeheader()
-                    writer.writerows([{k: r.get(k) for k in CSV_FIELDS} for r in recs])
-                    body = buf.getvalue().encode("utf-8")
-
-                self.send_response(200)
-                self.send_header("Content-Type", "text/csv; charset=utf-8")
-                self.send_header("Content-Disposition", 'attachment; filename="wsn_sht3x_export.csv"')
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            else:
-                self.send_error(404)
-
-        def log_message(self, format, *args):
+def make_handler(store: DashboardStore):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
-    return DashboardHandler
+        def _send(
+            self,
+            code: int,
+            body: bytes,
+            content_type: str,
+            extra_headers: Optional[Dict[str, str]] = None,
+        ) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path in ("/", "/index.html"):
+                self._send(200, INDEX_HTML.encode("utf-8"), "text/html; charset=utf-8")
+            elif parsed.path == "/api/state":
+                payload = json.dumps(store.snapshot(), ensure_ascii=False).encode("utf-8")
+                self._send(200, payload, "application/json; charset=utf-8")
+            elif parsed.path == "/download.csv":
+                fname, content = store.read_csv_bytes()
+                self._send(
+                    200,
+                    content,
+                    "text/csv; charset=utf-8",
+                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+            else:
+                self._send(404, b"Not Found", "text/plain")
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                body = {}
+
+            if parsed.path == "/api/session":
+                name = str(body.get("session", "T3"))
+                exp_m = body.get("expected_m")
+                path = store.start_new_session(name, expected_m=exp_m, overwrite=True)
+                resp = json.dumps({"ok": True, "csv_path": path}).encode("utf-8")
+                self._send(200, resp, "application/json; charset=utf-8")
+            elif parsed.path == "/api/sim/toggle_relay":
+                cut = store.toggle_sim_relay_cut()
+                resp = json.dumps({"ok": True, "sim_relay_cut": cut}).encode("utf-8")
+                self._send(200, resp, "application/json; charset=utf-8")
+            else:
+                self._send(404, b"Not Found", "text/plain")
+
+    return Handler
 
 
 def main() -> None:
-    stop_event = threading.Event()
-    udp_thread = threading.Thread(target=udp_worker, args=(stop_event,), daemon=True)
-    udp_thread.start()
+    default_data_dir = str(Path(__file__).resolve().parent / "data")
+    parser = argparse.ArgumentParser(description="WSN SHT3x Multi-Node Live Dashboard (2-Hop Tree)")
+    parser.add_argument("--udp-host", default="0.0.0.0", help="UDP bind host (default: 0.0.0.0)")
+    parser.add_argument("--udp-port", type=int, default=PC_LISTEN_PORT, help=f"PC UDP listen port (default: {PC_LISTEN_PORT})")
+    parser.add_argument("--gateway-ip", default=GATEWAY_IP, help=f"Gateway SoftAP IP (default: {GATEWAY_IP})")
+    parser.add_argument("--gateway-port", type=int, default=GATEWAY_LISTEN_PORT, help=f"Gateway UDP port (default: {GATEWAY_LISTEN_PORT})")
+    parser.add_argument("--http-host", default="127.0.0.1", help="HTTP bind host (default: 127.0.0.1)")
+    parser.add_argument("--http-port", type=int, default=8888, help="HTTP dashboard port (default: 8888)")
+    parser.add_argument("--data-dir", default=default_data_dir, help="Directory for auto-logged CSV files")
+    parser.add_argument("--session", default="T3", help="Initial CSV session name (default: T3)")
+    parser.add_argument("--offline-sec", type=float, default=NODE_OFFLINE_S, help=f"NODE_OFFLINE_S timeout (default: {NODE_OFFLINE_S})")
+    parser.add_argument("--expected-m", type=int, default=DEFAULT_EXPECTED_M, help=f"Expected packets M per run (default: {DEFAULT_EXPECTED_M})")
+    parser.add_argument("--simulate", action="store_true", help="Run built-in 3-node Big-Endian 27B/30B UDP simulator")
+    args = parser.parse_args()
 
-    tmp_export = BASE_DIR / f".tmp_export_{PC_LISTEN_PORT}.csv"
-    server = ThreadingHTTPServer((WEB_HOST, WEB_PORT), make_handler(tmp_export))
-    url = f"http://{WEB_HOST}:{WEB_PORT}"
-    print(f"[WEB] Dashboard running at {url} (Press Ctrl+C to stop)")
-    webbrowser.open(url)
+    udp_sock, actual_udp_port = bind_udp_socket(args.udp_host, args.udp_port)
+    store = DashboardStore(
+        data_dir=args.data_dir,
+        offline_s=args.offline_sec,
+        expected_m=args.expected_m,
+        udp_port=actual_udp_port,
+        gateway_target=f"{args.gateway_ip}:{args.gateway_port}",
+        simulate=args.simulate,
+    )
+    store.start_new_session(args.session, expected_m=args.expected_m, overwrite=False)
 
+    threading.Thread(target=udp_listener_loop, args=(store, udp_sock), daemon=True).start()
+    threading.Thread(target=watchdog_loop, args=(store,), daemon=True).start()
+    if args.simulate:
+        threading.Thread(target=simulator_loop, args=(store, actual_udp_port), daemon=True).start()
+    else:
+        threading.Thread(
+            target=hello_keepalive_loop,
+            args=(udp_sock, args.gateway_ip, args.gateway_port),
+            daemon=True,
+        ).start()
+
+    server = ThreadingHTTPServer((args.http_host, args.http_port), make_handler(store))
+    print(f"[WEB] Dashboard running at http://{args.http_host}:{args.http_port} (Press Ctrl+C to stop)")
+    print(f"[CFG] NODE_OFFLINE_S = {args.offline_sec}s | Data dir = {store.data_dir}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[WEB] Stopping dashboard...")
-    finally:
-        stop_event.set()
-        server.server_close()
-        udp_thread.join(timeout=1.5)
-        if tmp_export.exists():
-            tmp_export.unlink(missing_ok=True)
+        print("\n[EXIT] Stopping dashboard.")
+        server.shutdown()
 
 
 if __name__ == "__main__":
     main()
-

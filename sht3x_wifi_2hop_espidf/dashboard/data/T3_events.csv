@@ -1,0 +1,21 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2026-12-14 01:20:15.592,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-14 01:20:35.903,20.31,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:21:10.793,55.2,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 675277a4 → 9244e24c)
+2026-12-14 01:21:10.794,55.2,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 34.9s)
+2026-12-14 01:21:57.503,101.91,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:22:19.473,123.88,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 9244e24c → 29eb126f)
+2026-12-14 01:22:19.474,123.88,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 22.0s)
+2026-12-14 01:23:06.191,170.6,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:23:15.523,179.93,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 29eb126f → 13c8334f)
+2026-12-14 01:23:15.524,179.93,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 9.3s)
+2026-12-14 01:24:00.347,224.76,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 13c8334f → d604ffdb)
+2026-12-14 01:24:42.801,267.21,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:24:45.303,269.71,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:24:47.305,271.71,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:51:32.701,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
+2026-12-14 01:53:34.937,122.24,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2026-12-14 01:53:35.351,122.65,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=18; thời gian phục hồi/gián đoạn: 0.4s)
+2026-12-14 01:54:15.547,162.85,T3,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run 8b156193 → 7c77a31b)
+2026-12-14 01:54:16.854,164.15,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run d6a38fd7 → 871800a2)
+2026-12-14 01:54:19.591,166.89,T3,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run 31f2f7ca → 47942564)
