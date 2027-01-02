@@ -39,4 +39,48 @@ config WSN_MAX_RETRIES
         Number of retransmissions when no end-to-end ACK is received.
         Use 0 for raw link PLR/PDR measurement (1 TX = 1 packet).
 
+config WSN_AUTO_FAILOVER
+    bool "Enable automatic failover & failback routing (Test T6)"
+    default n
+    help
+        When enabled, Leaf scans Wi-Fi on disconnect or consecutive ACK timeouts:
+        Priority 1: primary WSN-RELAY-<PARENT_RELAY_INDEX>
+        Priority 2: strongest-RSSI backup WSN-RELAY-* (e.g. WSN-RELAY-2)
+        Priority 3: direct fallback to WSN-GW (1-hop).
+        Keeps src_id constant and periodically checks to failback to primary Relay.
+
+config WSN_FAILOVER_MISS_THRESHOLD
+    int "Consecutive failed TX before triggering failover scan"
+    depends on WSN_AUTO_FAILOVER
+    range 1 10
+    default 2
+    help
+        Number of consecutive missed ACKs or disconnected cycles before scanning
+        for an alternate Relay or direct Gateway route.
+
+config WSN_FAILBACK_CHECK_INTERVAL
+    int "Packets on backup route before checking primary Relay recovery"
+    depends on WSN_AUTO_FAILOVER
+    range 1 50
+    default 3
+    help
+        While on a backup Relay or direct GW, check every N packets whether the
+        primary WSN-RELAY-<PARENT_RELAY_INDEX> is back online and switch back.
+
+config WSN_ENABLE_DEEP_SLEEP
+    bool "Enable Deep Sleep between samples (Test T7 energy evaluation)"
+    default n
+    help
+        When enabled, Leaf stores run/seq/stats in RTC_DATA_ATTR, disconnects Wi-Fi
+        after each TX/ACK, and enters ESP32-C6 Deep Sleep for the remainder of
+        WSN_SAMPLE_PERIOD_MS.
+
+config WSN_DEEP_SLEEP_DISABLE_LED
+    bool "Disable onboard RGB LED blink during Deep Sleep mode (save power)"
+    depends on WSN_ENABLE_DEEP_SLEEP
+    default y
+    help
+        Skip WS2812 blink during Test T7 so measured average current reflects
+        true sensor + Wi-Fi + Deep Sleep consumption.
+
 endmenu

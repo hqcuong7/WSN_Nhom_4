@@ -63,7 +63,11 @@
 
 7. **Báo cáo Word và đồng bộ Dashboard (02/01/2027)**
    - Bản Word cục bộ `Note/Báo Cáo Nhóm 4 WSN.docx` đã bổ sung T1 (100/100 lượt hợp lệ, max |ΔT| so với trung bình ba đầu đo 0,14 °C, chưa xác minh độ chính xác tuyệt đối), ảnh setup và hai ảnh prototype. Mục 4 bên dưới mô tả lần rà soát Google Docs cũ, chưa xác nhận đồng bộ từ Word.
-   - Đã cập nhật giao diện 2-hop, sau đó đồng bộ sang 1-hop. Chưa triển khai tự chọn Relay hoặc Deep Sleep. Khi đo thực địa cần ghi rõ phiên bản firmware, chu kỳ gửi và max_retries.
+   - Đã cập nhật giao diện 2-hop, sau đó đồng bộ sang 1-hop. Khi đo thực địa cần ghi rõ phiên bản firmware, chu kỳ gửi và max_retries.
+8. **Tích hợp firmware T6 (Tự định tuyến Failover/Failback) & T7 (Deep Sleep + RTC RAM) + Playbook bàn giao (02/01/2027):**
+   - `relay_node`: thêm cờ Kconfig `CONFIG_WSN_RELAY_ALLOW_FAILOVER` (mặc định `n`; bật `y` cho T6 để Relay `1.2` forward Leaf `1.1.1` giữ nguyên `src_id = 1.1.1` và in log `T6 RELAY_FWD_FAILOVER`).
+   - `sensor_node`: thêm cờ `CONFIG_WSN_AUTO_FAILOVER` (quét Ch 6 ưu tiên `WSN-RELAY-1` → `WSN-RELAY-*` mạnh nhất → `WSN-GW` 1-hop, kèm failback tự động mỗi `3` gói) và cờ `CONFIG_WSN_ENABLE_DEEP_SLEEP` (lưu `run/seq/count_tx/stats` vào `RTC_DATA_ATTR`, tắt LED, `esp_wifi_stop()` + `esp_deep_sleep()`).
+   - Tạo sẵn 3 file preset (`relay_node/sdkconfig.defaults.t6`, `sensor_node/sdkconfig.defaults.t6`, `sensor_node/sdkconfig.defaults.t7`) và tài liệu bàn giao chi tiết cho thành viên & AI Agent tại `D:\Studyspace\WSN\Note\Huong_dan_T6_T7.md`.
 
 ---
 
@@ -80,6 +84,7 @@
 | `D:\Studyspace\WSN\diagrams\wsn-tree-scenario-b.html` | Sơ đồ Tree Kịch bản B: `1 (GW) ← {1.1 ← 1.1.1, 1.2}` |
 | `D:\Studyspace\WSN\diagrams\wsn-tree-3nodes.html` & `.svg` | Sơ đồ cuối **1 GW + 3 Nodes** (`1020×492`, đã bỏ 2 dòng chú thích dưới cùng; chưa xuất `.png`) |
 | `D:\Studyspace\WSN\Note\handoff.md` | File bàn giao hiện tại |
+| `D:\Studyspace\WSN\Note\Huong_dan_T6_T7.md` | Tài liệu hướng dẫn chi tiết (lệnh nạp, quy trình đo, văn bản mẫu báo cáo/slide) cho thành viên & AI Agent làm T6 (tự định tuyến) và T7 (Deep Sleep) |
 | `D:\Studyspace\WSN\Note\insert_forwarding_dedup_slide.py` | Script `python-pptx` chèn Slide 22 (Forwarding & Dedup) theo template Slide 20 vào `D:\Downloads\WSN_updated.pptx` (đã fix lỗi `"p:extLst"`) |
 | `D:\Studyspace\WSN\Phan_cong_tuan_10_11.md` | Phân công Tuần 10–11 *(chưa di chuyển vào `Note\`)* |
 | `D:\Studyspace\WSN\Gop_y_Dashboard_SV3.md` | Góp ý giao thức Dashboard SV3 *(chưa di chuyển vào `Note\`)* |

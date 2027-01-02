@@ -31,4 +31,13 @@ config WSN_MAX_RETRIES
     help
         Number of retransmissions for the relay's own 1-hop sensor packets.
 
+config WSN_RELAY_ALLOW_FAILOVER
+    bool "Allow forwarding failover Leaf nodes from other branches (Test T6)"
+    default n
+    help
+        When disabled (default), Relay strictly forwards only children matching
+        its own branch 1.X.Y (wsn_addr_is_child_of_relay).
+        Enable for Test T6 so backup Relay 1.2 can forward failover packets from
+        Leaf 1.1.1 while preserving src_id=1.1.1 on the Dashboard.
+
 endmenu

@@ -1,0 +1,7 @@
+# Preset cấu hình Relay cho Test T6 (2 Relay: 1.1 và 1.2 + 1 Leaf 1.1.1)
+# Lưu ý: đổi CONFIG_WSN_RELAY_INDEX=1 cho Relay 1.1, đổi =2 cho Relay 1.2 trước khi flash.
+CONFIG_WSN_RELAY_INDEX=1
+CONFIG_WSN_SAMPLE_PERIOD_MS=10000
+CONFIG_WSN_TEST_TX_COUNT=0
+CONFIG_WSN_MAX_RETRIES=0
+CONFIG_WSN_RELAY_ALLOW_FAILOVER=y

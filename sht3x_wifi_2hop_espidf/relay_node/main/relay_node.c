@@ -135,6 +135,28 @@ static void start_wifi_apsta(void)
              WSN_WIFI_CHANNEL, WSN_RELAY_IP, WSN_UDP_PORT);
 }
 
+static bool relay_accepts_leaf(uint8_t src_id, bool *is_failover)
+{
+    if (wsn_addr_is_child_of_relay(src_id, RELAY_ID)) {
+        if (is_failover) {
+            *is_failover = false;
+        }
+        return true;
+    }
+#ifdef CONFIG_WSN_RELAY_ALLOW_FAILOVER
+    if (wsn_addr_is_valid_node(src_id) && WSN_ADDR_LEAF(src_id) != 0) {
+        if (is_failover) {
+            *is_failover = true;
+        }
+        return true;
+    }
+#endif
+    if (is_failover) {
+        *is_failover = false;
+    }
+    return false;
+}
+
 static bool forward_packet_to_gw(const uint8_t *packet, size_t pkt_len,
                                  uint8_t expected_ack_type, size_t expected_ack_len,
                                  uint8_t *ack_out, int64_t *gw_rtt_us)
@@ -227,7 +249,8 @@ static void relay_forward_task(void *arg)
                 const uint8_t hop_in      = packet[WSN_OFF_HOP_COUNT];
                 const uint32_t run        = wsn_read_u32(packet + WSN_OFF_RUN);
 
-                if (!wsn_addr_is_child_of_relay(src_id, RELAY_ID)) {
+                bool is_failover = false;
+                if (!relay_accepts_leaf(src_id, &is_failover)) {
                     ESP_LOGW(TAG, "T3 RELAY_REJECT_STOP src=0x%02X reason=unauthorized_branch",
                              (unsigned)src_id);
                     continue;
@@ -272,8 +295,10 @@ static void relay_forward_task(void *arg)
             wsn_format_addr(prev_sender, p_str);
             wsn_format_addr(RELAY_ID, r_str);
 
-            /* Private network check: chỉ chuyển tiếp nút con thuộc nhánh 1.X.Y của Relay này. */
-            if (!wsn_addr_is_child_of_relay(src_id, RELAY_ID)) {
+            /* Private network check: mặc định chỉ chuyển tiếp nhánh con 1.X.Y;
+             * khi bật CONFIG_WSN_RELAY_ALLOW_FAILOVER (T6) cho phép nhận Leaf failover hợp lệ. */
+            bool is_failover = false;
+            if (!relay_accepts_leaf(src_id, &is_failover)) {
                 ESP_LOGW(TAG, "T3 RELAY_REJECT src=%s (0x%02X) reason=unauthorized_branch",
                          s_str, (unsigned)src_id);
                 continue;
@@ -315,8 +340,9 @@ static void relay_forward_task(void *arg)
                 wsn_dedup_record(&relay_dedup, src_id, run, seq);
                 sendto(server_fd, gw_ack, sizeof(gw_ack), 0,
                        (struct sockaddr *)&from, from_len);
-                ESP_LOGI(TAG, "T3 RELAY_FWD_OK src=%s sender=%s->%s hop=%u run=%08" PRIx32
+                ESP_LOGI(TAG, "%s src=%s sender=%s->%s hop=%u run=%08" PRIx32
                          " seq=%" PRIu32 " gw_rtt_us=%" PRId64,
+                         is_failover ? "T6 RELAY_FWD_FAILOVER" : "T3 RELAY_FWD_OK",
                          s_str, p_str, r_str, (unsigned)packet[WSN_OFF_HOP_COUNT], run, seq, gw_rtt_us);
             } else {
                 ESP_LOGW(TAG, "T3 RELAY_FWD_TIMEOUT src=%s sender=%s->%s hop=%u run=%08" PRIx32
