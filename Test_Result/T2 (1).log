@@ -1,0 +1,43 @@
+# WSN 2-Hop Session Log | session=T2 | M=24 | NODE_OFFLINE_S=20.0s
+[2027-01-02 11:55:28.902] (+   0.00s) [INFO] [SYS] Bắt đầu phiên đo 'T2' (M=24, NODE_OFFLINE_S=20.0s)
+[2027-01-02 11:55:39.051] (+  10.15s) [WARN] [1.1] RSSI yếu: -93 dBm
+[2027-01-02 11:55:39.051] (+  10.15s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=2 | T=18.8C RH=56.25% RSSI=-93dBm RTT=NA | RX=1/1 PDR=100.0%
+[2027-01-02 11:55:47.469] (+  18.57s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=3 | T=18.83C RH=56.09% RSSI=-92dBm RTT=NA | RX=2/2 PDR=100.0%
+[2027-01-02 11:55:57.682] (+  28.79s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=4 | T=18.82C RH=56.17% RSSI=-94dBm RTT=NA | RX=3/3 PDR=100.0%
+[2027-01-02 11:56:07.364] (+  38.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=5 | T=18.79C RH=55.58% RSSI=-93dBm RTT=NA | RX=4/4 PDR=100.0%
+[2027-01-02 11:56:17.404] (+  48.51s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=6 | T=18.78C RH=55.35% RSSI=-92dBm RTT=NA | RX=5/5 PDR=100.0%
+[2027-01-02 11:56:37.711] (+  68.81s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:56:47.614] (+  78.72s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=9; thời gian phục hồi/gián đoạn: 9.9s)
+[2027-01-02 11:56:47.614] (+  78.72s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=9 | T=18.71C RH=55.35% RSSI=-93dBm RTT=NA | RX=6/8 PDR=75.0%
+[2027-01-02 11:56:57.364] (+  88.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=10 | T=18.68C RH=54.92% RSSI=-92dBm RTT=103.783ms | RX=7/9 PDR=77.78%
+[2027-01-02 11:57:07.446] (+  98.55s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=11 | T=18.64C RH=54.69% RSSI=-94dBm RTT=103.783ms | RX=8/10 PDR=80.0%
+[2027-01-02 11:57:27.781] (+ 118.88s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:57:47.705] (+ 138.81s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=15; thời gian phục hồi/gián đoạn: 19.9s)
+[2027-01-02 11:57:47.705] (+ 138.81s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=15 | T=18.56C RH=54.88% RSSI=-92dBm RTT=103.783ms | RX=9/14 PDR=64.29%
+[2027-01-02 11:57:57.328] (+ 148.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=16 | T=18.64C RH=54.76% RSSI=-89dBm RTT=103.783ms | RX=10/15 PDR=66.67%
+[2027-01-02 11:58:07.396] (+ 158.50s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=17 | T=18.69C RH=54.65% RSSI=-90dBm RTT=320.778ms | RX=11/16 PDR=68.75%
+[2027-01-02 11:58:17.422] (+ 168.52s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=18 | T=18.83C RH=54.98% RSSI=-95dBm RTT=320.778ms | RX=12/17 PDR=70.59%
+[2027-01-02 11:58:27.371] (+ 178.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=19 | T=18.93C RH=54.69% RSSI=-91dBm RTT=320.778ms | RX=13/18 PDR=72.22%
+[2027-01-02 11:58:37.384] (+ 188.49s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=20 | T=18.99C RH=54.6% RSSI=-91dBm RTT=370.054ms | RX=14/19 PDR=73.68%
+[2027-01-02 11:58:47.385] (+ 198.49s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=21 | T=19.11C RH=55.29% RSSI=-91dBm RTT=370.054ms | RX=15/20 PDR=75.0%
+[2027-01-02 11:58:57.367] (+ 208.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=22 | T=19.24C RH=54.68% RSSI=-92dBm RTT=370.054ms | RX=16/21 PDR=76.19%
+[2027-01-02 11:59:07.373] (+ 218.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=23 | T=19.28C RH=53.7% RSSI=-92dBm RTT=370.054ms | RX=17/22 PDR=77.27%
+[2027-01-02 11:59:17.359] (+ 228.46s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=24 | T=19.31C RH=53.36% RSSI=-92dBm RTT=370.054ms | RX=18/23 PDR=78.26%
+[2027-01-02 11:59:27.378] (+ 238.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=25 | T=19.38C RH=53.54% RSSI=-94dBm RTT=370.054ms | RX=19/24 PDR=79.17%
+[2027-01-02 11:59:47.472] (+ 258.58s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:00:27.328] (+ 298.43s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=31; thời gian phục hồi/gián đoạn: 39.9s)
+[2027-01-02 12:00:27.328] (+ 298.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=31 | T=19.14C RH=53.58% RSSI=-75dBm RTT=370.054ms | RX=20/30 PDR=66.67%
+[2027-01-02 12:00:37.314] (+ 308.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=32 | T=19.0C RH=53.67% RSSI=-68dBm RTT=35.965ms | RX=21/31 PDR=67.74%
+[2027-01-02 12:00:47.327] (+ 318.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=33 | T=19.06C RH=54.18% RSSI=-74dBm RTT=20.424ms | RX=22/32 PDR=68.75%
+[2027-01-02 12:00:57.322] (+ 328.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=34 | T=19.09C RH=54.06% RSSI=-76dBm RTT=5.68ms | RX=23/33 PDR=69.7%
+[2027-01-02 12:01:07.404] (+ 338.51s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=35 | T=19.09C RH=53.97% RSSI=-68dBm RTT=29.305ms | RX=24/34 PDR=70.59%
+[2027-01-02 12:01:17.307] (+ 348.41s) [WARN] [1.1] RSSI yếu: -85 dBm
+[2027-01-02 12:01:17.307] (+ 348.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=36 | T=19.11C RH=53.89% RSSI=-85dBm RTT=7.61ms | RX=25/35 PDR=71.43%
+[2027-01-02 12:01:27.366] (+ 358.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=37 | T=19.1C RH=53.85% RSSI=-70dBm RTT=21.121ms | RX=26/36 PDR=72.22%
+[2027-01-02 12:01:37.313] (+ 368.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=38 | T=19.09C RH=53.97% RSSI=-77dBm RTT=20.969ms | RX=27/37 PDR=72.97%
+[2027-01-02 12:01:47.332] (+ 378.44s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=39 | T=19.13C RH=54.1% RSSI=-70dBm RTT=9.363ms | RX=28/38 PDR=73.68%
+[2027-01-02 12:01:57.373] (+ 388.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=40 | T=19.14C RH=54.15% RSSI=-76dBm RTT=6.971ms | RX=29/39 PDR=74.36%
+[2027-01-02 12:02:07.378] (+ 398.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=41 | T=19.19C RH=54.08% RSSI=-74dBm RTT=13.714ms | RX=30/40 PDR=75.0%
+[2027-01-02 12:02:17.335] (+ 408.44s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=42 | T=19.2C RH=53.99% RSSI=-61dBm RTT=14.028ms | RX=31/41 PDR=75.61%
+[2027-01-02 12:02:27.313] (+ 418.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=43 | T=19.14C RH=54.06% RSSI=-60dBm RTT=6.285ms | RX=32/42 PDR=76.19%
+[2027-01-02 12:02:37.309] (+ 428.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=44 | T=19.17C RH=54.0% RSSI=-59dBm RTT=17.032ms | RX=33/43 PDR=76.74%

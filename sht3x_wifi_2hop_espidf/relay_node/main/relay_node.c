@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <string.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -19,14 +20,29 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "sht3x.h"
+#include "wsn_led.h"
 
 #define RELAY_ID            WSN_ADDR_MAKE(CONFIG_WSN_RELAY_INDEX, 0)
 #define SAMPLE_PERIOD_MS    CONFIG_WSN_SAMPLE_PERIOD_MS
+#define TEST_TX_COUNT       ((uint32_t)CONFIG_WSN_TEST_TX_COUNT)
 #define MAX_RETRIES         CONFIG_WSN_MAX_RETRIES
 #define SELF_ACK_TIMEOUT_MS 1000
+#define STOP_RETRIES        5
+#define STOP_TIMEOUT_MS     700
 #define FWD_ACK_TIMEOUT_MS  500
 #define WIFI_WAIT_MS        5000
 #define WIFI_READY_BIT      BIT0
+
+typedef struct {
+    uint32_t tx_total;
+    uint32_t ack_ok;
+    uint64_t rtt_sum_us;
+    uint32_t rtt_min_us;
+    uint32_t rtt_max_us;
+    uint32_t last_rtt_us;
+    int64_t rssi_sum;
+    uint32_t rssi_count;
+} self_tx_stats_t;
 
 static const char *TAG = "WSN_RELAY";
 static EventGroupHandle_t wifi_state;
@@ -92,26 +108,30 @@ static void start_wifi_apsta(void)
             .threshold.authmode = WIFI_AUTH_WPA2_PSK,
         },
     };
+    char relay_ssid[32];
+    snprintf(relay_ssid, sizeof(relay_ssid), "WSN-RELAY-%d", CONFIG_WSN_RELAY_INDEX);
+
     wifi_config_t ap_cfg = {
         .ap = {
-            .ssid = WSN_RELAY_SSID,
-            .ssid_len = sizeof(WSN_RELAY_SSID) - 1,
             .password = WSN_RELAY_PASSWORD,
             .channel = WSN_WIFI_CHANNEL,
             .max_connection = WSN_MAX_NODES,
             .authmode = WIFI_AUTH_WPA2_PSK,
         },
     };
+    strncpy((char *)ap_cfg.ap.ssid, relay_ssid, sizeof(ap_cfg.ap.ssid) - 1);
+    ap_cfg.ap.ssid_len = (uint8_t)strlen(relay_ssid);
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_cfg));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
     char id_str[12];
     ESP_LOGI(TAG, "Relay %s (0x%02X) started | STA->%s | SoftAP=%s (ch=%d, IP=%s) | UDP=%d",
              wsn_format_addr(RELAY_ID, id_str), (unsigned)RELAY_ID,
-             WSN_GW_SSID, WSN_RELAY_SSID,
+             WSN_GW_SSID, relay_ssid,
              WSN_WIFI_CHANNEL, WSN_RELAY_IP, WSN_UDP_PORT);
 }
 
@@ -309,13 +329,19 @@ static void relay_forward_task(void *arg)
     }
 }
 
-static void send_self_sample(const uint8_t sample[WSN_SAMPLE_SIZE], uint32_t run,
-                             uint32_t seq, uint32_t *last_rtt_us)
+static bool send_self_sample(const uint8_t sample[WSN_SAMPLE_SIZE], uint32_t run,
+                             uint32_t seq, self_tx_stats_t *stats)
 {
     const uint32_t ts_ms = (uint32_t)(esp_timer_get_time() / 1000);
     int rssi_int = 0;
     const bool has_rssi = esp_wifi_sta_get_rssi(&rssi_int) == ESP_OK;
     const int8_t rssi_byte = has_rssi ? (int8_t)rssi_int : WSN_RSSI_NA;
+
+    if (has_rssi) {
+        stats->rssi_sum += rssi_int;
+        stats->rssi_count++;
+    }
+    stats->tx_total++;
 
     uint8_t packet[WSN_DATA_SIZE] = {0};
     packet[WSN_OFF_TYPE]        = WSN_PKT_DATA;
@@ -329,12 +355,12 @@ static void send_self_sample(const uint8_t sample[WSN_SAMPLE_SIZE], uint32_t run
     packet[WSN_OFF_PAYLOAD_LEN] = WSN_SAMPLE_SIZE;
     memcpy(packet + WSN_OFF_SAMPLE, sample, WSN_SAMPLE_SIZE);
     packet[WSN_OFF_RSSI_DBM]    = (uint8_t)rssi_byte;
-    wsn_write_u32(packet + WSN_OFF_PREV_RTT_US, *last_rtt_us);
+    wsn_write_u32(packet + WSN_OFF_PREV_RTT_US, stats->last_rtt_us);
 
     for (int attempt = 1; attempt <= MAX_RETRIES + 1; ++attempt) {
         const int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (fd < 0) {
-            return;
+            return false;
         }
         const struct timeval timeout = {
             .tv_sec = SELF_ACK_TIMEOUT_MS / 1000,
@@ -343,7 +369,7 @@ static void send_self_sample(const uint8_t sample[WSN_SAMPLE_SIZE], uint32_t run
         if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0 ||
             connect(fd, (const struct sockaddr *)&gw_addr, sizeof(gw_addr)) < 0) {
             close(fd);
-            return;
+            return false;
         }
 
         const int64_t sent_us = esp_timer_get_time();
@@ -373,15 +399,83 @@ static void send_self_sample(const uint8_t sample[WSN_SAMPLE_SIZE], uint32_t run
             ack[WSN_OFF_SRC_ID] == RELAY_ID &&
             wsn_read_u32(ack + WSN_OFF_RUN) == run &&
             wsn_read_u32(ack + WSN_OFF_SEQ) == seq) {
-            *last_rtt_us = (uint32_t)(received_us - sent_us);
+            const uint32_t rtt_us = (uint32_t)(received_us - sent_us);
+            stats->ack_ok++;
+            stats->last_rtt_us = rtt_us;
+            stats->rtt_sum_us += rtt_us;
+            if (rtt_us < stats->rtt_min_us) stats->rtt_min_us = rtt_us;
+            if (rtt_us > stats->rtt_max_us) stats->rtt_max_us = rtt_us;
             ESP_LOGI(TAG, "T3 RELAY_SELF_ACK src=%s hop=1 run=%08" PRIx32 " seq=%" PRIu32
                      " attempt=%d rtt_us=%" PRIu32,
-                     r_str, run, seq, attempt, *last_rtt_us);
-            return;
+                     r_str, run, seq, attempt, rtt_us);
+            return true;
         }
         ESP_LOGW(TAG, "T3 RELAY_SELF_TIMEOUT src=%s run=%08" PRIx32 " seq=%" PRIu32
                  " attempt=%d", r_str, run, seq, attempt);
     }
+    return false;
+}
+
+static void send_self_stop_and_summarize(uint32_t run, const self_tx_stats_t *stats)
+{
+    const uint32_t rtt_avg_us = stats->ack_ok > 0
+        ? (uint32_t)(stats->rtt_sum_us / stats->ack_ok) : 0;
+    const uint32_t rtt_min_us = stats->ack_ok > 0 ? stats->rtt_min_us : 0;
+    const uint32_t rtt_max_us = stats->ack_ok > 0 ? stats->rtt_max_us : 0;
+    const int8_t rssi_avg = stats->rssi_count > 0
+        ? (int8_t)(stats->rssi_sum / (int64_t)stats->rssi_count) : WSN_RSSI_NA;
+
+    uint8_t stop_pkt[WSN_STOP_SIZE] = {0};
+    stop_pkt[WSN_OFF_TYPE]      = WSN_PKT_STOP;
+    stop_pkt[WSN_OFF_SRC_ID]    = RELAY_ID;
+    stop_pkt[WSN_OFF_SENDER_ID] = RELAY_ID;
+    stop_pkt[WSN_OFF_DEST_ID]   = WSN_GATEWAY_ID;
+    stop_pkt[WSN_OFF_HOP_COUNT] = 1;
+    wsn_write_u32(stop_pkt + WSN_OFF_RUN, run);
+    wsn_write_u32(stop_pkt + WSN_STOP_OFF_TX_TOTAL, stats->tx_total);
+    wsn_write_u32(stop_pkt + WSN_STOP_OFF_ACK_OK, stats->ack_ok);
+    wsn_write_u32(stop_pkt + WSN_STOP_OFF_RTT_AVG_US, rtt_avg_us);
+    wsn_write_u32(stop_pkt + WSN_STOP_OFF_RTT_MIN_US, rtt_min_us);
+    wsn_write_u32(stop_pkt + WSN_STOP_OFF_RTT_MAX_US, rtt_max_us);
+    stop_pkt[WSN_STOP_OFF_RSSI_AVG] = (uint8_t)rssi_avg;
+
+    bool stop_acked = false;
+    for (int attempt = 1; attempt <= STOP_RETRIES; ++attempt) {
+        const int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (fd < 0) break;
+        const struct timeval timeout = {
+            .tv_sec = STOP_TIMEOUT_MS / 1000,
+            .tv_usec = (STOP_TIMEOUT_MS % 1000) * 1000,
+        };
+        if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0 &&
+            connect(fd, (const struct sockaddr *)&gw_addr, sizeof(gw_addr)) == 0 &&
+            send(fd, stop_pkt, sizeof(stop_pkt), 0) == (ssize_t)sizeof(stop_pkt)) {
+            uint8_t ack[WSN_STOP_ACK_SIZE + 1];
+            const ssize_t n = recv(fd, ack, sizeof(ack), 0);
+            if (n == WSN_STOP_ACK_SIZE && ack[WSN_OFF_TYPE] == WSN_PKT_STOP_ACK &&
+                ack[WSN_OFF_SRC_ID] == RELAY_ID &&
+                wsn_read_u32(ack + WSN_OFF_RUN) == run) {
+                stop_acked = true;
+                close(fd);
+                break;
+            }
+        }
+        close(fd);
+    }
+
+    const double ack_pdr = stats->tx_total > 0
+        ? (100.0 * stats->ack_ok / stats->tx_total) : 0.0;
+    const double ack_plr = 100.0 - ack_pdr;
+    char r_str[12];
+    ESP_LOGI(TAG, "============================================================");
+    ESP_LOGI(TAG, "T3 RELAY_SELF_SUMMARY src=%s run=%08" PRIx32 " | STOP_ACK=%s",
+             wsn_format_addr(RELAY_ID, r_str), run, stop_acked ? "OK" : "TIMEOUT");
+    ESP_LOGI(TAG, "  M=%" PRIu32 " | ACK_OK=%" PRIu32 " | ACK_PDR=%.2f%% | ACK_PLR=%.2f%%",
+             stats->tx_total, stats->ack_ok, ack_pdr, ack_plr);
+    ESP_LOGI(TAG, "  RTT_ms(min/avg/max)=%.3f / %.3f / %.3f | RSSI_avg=%d dBm",
+             rtt_min_us / 1000.0, rtt_avg_us / 1000.0, rtt_max_us / 1000.0, (int)rssi_avg);
+    ESP_LOGI(TAG, "  Relay self-TX finished (forwarding task keeps running).");
+    ESP_LOGI(TAG, "============================================================");
 }
 
 void app_main(void)
@@ -392,6 +486,7 @@ void app_main(void)
         nvs_error = nvs_flash_init();
     }
     ESP_ERROR_CHECK(nvs_error);
+    wsn_led_init();
 
     gw_addr.sin_family = AF_INET;
     gw_addr.sin_port = htons(WSN_UDP_PORT);
@@ -417,7 +512,10 @@ void app_main(void)
     uint8_t sensor_address = 0;
     const uint32_t run = esp_random();
     uint32_t seq = 0;
-    uint32_t last_rtt_us = 0;
+    uint32_t count_tx = TEST_TX_COUNT;
+    self_tx_stats_t stats = {
+        .rtt_min_us = UINT32_MAX,
+    };
     TickType_t last_sample = xTaskGetTickCount();
 
     for (;;) {
@@ -447,10 +545,30 @@ void app_main(void)
             pdMS_TO_TICKS(WIFI_WAIT_MS));
 
         if (state & WIFI_READY_BIT) {
-            send_self_sample(sample, run, seq, &last_rtt_us);
+            const bool ack_ok = send_self_sample(sample, run, seq, &stats);
+            if (ack_ok) {
+                wsn_led_blink(0, 0, 32, 120); /* Xanh dương: Relay gửi & nhận ACK OK */
+            } else {
+                wsn_led_blink(32, 0, 0, 120); /* Đỏ: Relay mất ACK / lỗi gửi */
+            }
         } else {
+            stats.tx_total++;
             ESP_LOGW(TAG, "T3 RELAY_SELF_SKIP src=%u run=%08" PRIx32 " seq=%" PRIu32
                      " reason=no_gw_wifi", (unsigned)RELAY_ID, run, seq);
+            wsn_led_blink(32, 0, 0, 120);     /* Đỏ: chưa kết nối Wi-Fi GW */
+        }
+
+        if (TEST_TX_COUNT > 0) {
+            if (count_tx > 0) {
+                count_tx--;
+            }
+            if (count_tx == 0) {
+                send_self_stop_and_summarize(run, &stats);
+                /* Chỉ dừng tự gửi mẫu; relay_forward_task vẫn chạy nền bình thường. */
+                for (;;) {
+                    vTaskDelay(pdMS_TO_TICKS(10000));
+                }
+            }
         }
         xTaskDelayUntil(&last_sample, pdMS_TO_TICKS(SAMPLE_PERIOD_MS));
     }

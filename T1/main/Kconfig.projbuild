@@ -1,0 +1,41 @@
+menu "WSN T1 3-Sensor Correlation Configuration"
+
+config T1_SAMPLE_COUNT
+    int "Total samples M (0 = continuous, >0 = stop after M samples)"
+    range 0 10000
+    default 100
+    help
+        Total number of synchronized 3-sensor readings to capture (default 100).
+
+config T1_SAMPLE_PERIOD_MS
+    int "Sampling period (ms)"
+    range 500 60000
+    default 2000
+    help
+        Interval between consecutive 3-sensor readings in milliseconds (default 2000 ms).
+
+config T1_S1_SDA_GPIO
+    int "Sensor 1 (S1) SDA GPIO"
+    default 6
+
+config T1_S1_SCL_GPIO
+    int "Sensor 1 (S1) SCL GPIO"
+    default 7
+
+config T1_S2_SDA_GPIO
+    int "Sensor 2 (S2) SDA GPIO"
+    default 4
+
+config T1_S2_SCL_GPIO
+    int "Sensor 2 (S2) SCL GPIO"
+    default 5
+
+config T1_S3_SDA_GPIO
+    int "Sensor 3 (S3) SDA GPIO"
+    default 2
+
+config T1_S3_SCL_GPIO
+    int "Sensor 3 (S3) SCL GPIO"
+    default 3
+
+endmenu

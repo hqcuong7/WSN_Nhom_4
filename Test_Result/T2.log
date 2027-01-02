@@ -1,0 +1,79 @@
+# WSN 2-Hop Session Log | session=T2 | M=100 | NODE_OFFLINE_S=20.0s
+[2027-01-02 11:40:05.546] (+   0.00s) [INFO] [SYS] Bắt đầu phiên đo 'T2' (M=100, NODE_OFFLINE_S=20.0s)
+[2027-01-02 11:40:06.048] (+   0.51s) [WARN] [1.1] RSSI yếu: -92 dBm
+[2027-01-02 11:40:06.047] (+   0.51s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=24 | T=18.86C RH=55.47% RSSI=-92dBm RTT=48.692ms | RX=1/1 PDR=100.0%
+[2027-01-02 11:40:16.046] (+  10.50s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=25 | T=18.88C RH=55.47% RSSI=-92dBm RTT=48.692ms | RX=2/2 PDR=100.0%
+[2027-01-02 11:40:26.034] (+  20.49s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=26 | T=18.85C RH=55.58% RSSI=-94dBm RTT=48.692ms | RX=3/3 PDR=100.0%
+[2027-01-02 11:40:36.002] (+  30.46s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=27 | T=18.82C RH=55.6% RSSI=-91dBm RTT=48.692ms | RX=4/4 PDR=100.0%
+[2027-01-02 11:40:46.049] (+  40.51s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=28 | T=18.78C RH=55.61% RSSI=-90dBm RTT=71.765ms | RX=5/5 PDR=100.0%
+[2027-01-02 11:40:56.031] (+  50.49s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=29 | T=18.68C RH=55.77% RSSI=-92dBm RTT=71.765ms | RX=6/6 PDR=100.0%
+[2027-01-02 11:41:06.086] (+  60.54s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=30 | T=18.66C RH=55.86% RSSI=-91dBm RTT=71.765ms | RX=7/7 PDR=100.0%
+[2027-01-02 11:41:16.009] (+  70.47s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=31 | T=18.69C RH=55.92% RSSI=-90dBm RTT=71.765ms | RX=8/8 PDR=100.0%
+[2027-01-02 11:41:26.089] (+  80.55s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=32 | T=18.64C RH=55.88% RSSI=-93dBm RTT=71.765ms | RX=9/9 PDR=100.0%
+[2027-01-02 11:41:35.945] (+  90.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=33 | T=18.64C RH=55.95% RSSI=-93dBm RTT=71.765ms | RX=10/10 PDR=100.0%
+[2027-01-02 11:41:45.944] (+ 100.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=34 | T=18.62C RH=55.83% RSSI=-93dBm RTT=16.44ms | RX=11/11 PDR=100.0%
+[2027-01-02 11:41:55.941] (+ 110.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=35 | T=18.64C RH=55.81% RSSI=-93dBm RTT=12.875ms | RX=12/12 PDR=100.0%
+[2027-01-02 11:42:06.012] (+ 120.47s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=36 | T=18.64C RH=55.85% RSSI=-93dBm RTT=11.907ms | RX=13/13 PDR=100.0%
+[2027-01-02 11:42:26.069] (+ 140.53s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:42:26.345] (+ 140.80s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=38; thời gian phục hồi/gián đoạn: 0.3s)
+[2027-01-02 11:42:26.345] (+ 140.80s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=38 | T=18.64C RH=55.99% RSSI=-94dBm RTT=11.907ms | RX=14/15 PDR=93.33%
+[2027-01-02 11:42:36.003] (+ 150.46s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=39 | T=18.71C RH=55.9% RSSI=-94dBm RTT=11.907ms | RX=15/16 PDR=93.75%
+[2027-01-02 11:42:56.107] (+ 170.57s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:44:48.280] (+ 282.74s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=52; thời gian phục hồi/gián đoạn: 112.2s)
+[2027-01-02 11:44:48.280] (+ 282.74s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=52 | T=19.14C RH=55.28% RSSI=-72dBm RTT=11.907ms | RX=16/29 PDR=55.17%
+[2027-01-02 11:44:55.954] (+ 290.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=53 | T=19.11C RH=55.51% RSSI=-74dBm RTT=62.567ms | RX=17/30 PDR=56.67%
+[2027-01-02 11:45:05.978] (+ 300.44s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=54 | T=19.09C RH=55.65% RSSI=-75dBm RTT=28.746ms | RX=18/31 PDR=58.06%
+[2027-01-02 11:45:16.011] (+ 310.47s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=55 | T=19.05C RH=55.76% RSSI=-73dBm RTT=9.379ms | RX=19/32 PDR=59.38%
+[2027-01-02 11:45:25.953] (+ 320.41s) [WARN] [1.1] RSSI yếu: -83 dBm
+[2027-01-02 11:45:25.953] (+ 320.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=56 | T=19.03C RH=56.11% RSSI=-83dBm RTT=8.387ms | RX=20/33 PDR=60.61%
+[2027-01-02 11:45:35.939] (+ 330.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=57 | T=19.03C RH=56.21% RSSI=-77dBm RTT=34.542ms | RX=21/34 PDR=61.76%
+[2027-01-02 11:45:45.952] (+ 340.41s) [WARN] [1.1] RSSI yếu: -88 dBm
+[2027-01-02 11:45:45.952] (+ 340.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=58 | T=18.99C RH=56.28% RSSI=-88dBm RTT=18.482ms | RX=22/35 PDR=62.86%
+[2027-01-02 11:45:55.943] (+ 350.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=59 | T=18.99C RH=56.27% RSSI=-85dBm RTT=26.242ms | RX=23/36 PDR=63.89%
+[2027-01-02 11:46:05.991] (+ 360.45s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=60 | T=18.99C RH=56.47% RSSI=-87dBm RTT=12.915ms | RX=24/37 PDR=64.86%
+[2027-01-02 11:46:16.012] (+ 370.47s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=61 | T=18.96C RH=56.56% RSSI=-86dBm RTT=23.12ms | RX=25/38 PDR=65.79%
+[2027-01-02 11:46:26.002] (+ 380.46s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=62 | T=18.98C RH=56.56% RSSI=-84dBm RTT=10.363ms | RX=26/39 PDR=66.67%
+[2027-01-02 11:46:35.987] (+ 390.45s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=63 | T=18.95C RH=56.53% RSSI=-78dBm RTT=73.02ms | RX=27/40 PDR=67.5%
+[2027-01-02 11:46:46.018] (+ 400.48s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=64 | T=18.9C RH=56.43% RSSI=-79dBm RTT=11.811ms | RX=28/41 PDR=68.29%
+[2027-01-02 11:46:55.955] (+ 410.41s) [WARN] [1.1] RSSI yếu: -81 dBm
+[2027-01-02 11:46:55.955] (+ 410.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=65 | T=18.92C RH=56.57% RSSI=-81dBm RTT=16.122ms | RX=29/42 PDR=69.05%
+[2027-01-02 11:47:05.985] (+ 420.44s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=66 | T=18.9C RH=56.52% RSSI=-83dBm RTT=12.84ms | RX=30/43 PDR=69.77%
+[2027-01-02 11:47:16.071] (+ 430.53s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=67 | T=18.9C RH=56.49% RSSI=-86dBm RTT=22.001ms | RX=31/44 PDR=70.45%
+[2027-01-02 11:47:25.954] (+ 440.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=68 | T=18.9C RH=56.64% RSSI=-84dBm RTT=10.603ms | RX=32/45 PDR=71.11%
+[2027-01-02 11:47:36.222] (+ 450.68s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=69 | T=18.89C RH=56.77% RSSI=-93dBm RTT=10.728ms | RX=33/46 PDR=71.74%
+[2027-01-02 11:47:46.029] (+ 460.49s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=70 | T=18.92C RH=56.83% RSSI=-86dBm RTT=10.728ms | RX=34/47 PDR=72.34%
+[2027-01-02 11:47:55.964] (+ 470.42s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=71 | T=18.9C RH=56.76% RSSI=-87dBm RTT=317.176ms | RX=35/48 PDR=72.92%
+[2027-01-02 11:48:05.991] (+ 480.45s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=72 | T=18.89C RH=56.91% RSSI=-91dBm RTT=5.183ms | RX=36/49 PDR=73.47%
+[2027-01-02 11:48:16.456] (+ 490.92s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=73 | T=18.88C RH=56.87% RSSI=-89dBm RTT=31.723ms | RX=37/50 PDR=74.0%
+[2027-01-02 11:48:25.952] (+ 500.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=74 | T=18.88C RH=57.06% RSSI=-90dBm RTT=8.784ms | RX=38/51 PDR=74.51%
+[2027-01-02 11:48:35.950] (+ 510.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=75 | T=18.88C RH=56.78% RSSI=-93dBm RTT=27.544ms | RX=39/52 PDR=75.0%
+[2027-01-02 11:48:45.935] (+ 520.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=76 | T=18.83C RH=56.39% RSSI=-78dBm RTT=25.965ms | RX=40/53 PDR=75.47%
+[2027-01-02 11:48:55.967] (+ 530.43s) [WARN] [1.1] RSSI yếu: -85 dBm
+[2027-01-02 11:48:55.967] (+ 530.43s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=77 | T=18.8C RH=56.62% RSSI=-85dBm RTT=10.647ms | RX=41/54 PDR=75.93%
+[2027-01-02 11:49:05.969] (+ 540.43s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=78 | T=18.82C RH=56.87% RSSI=-82dBm RTT=4.808ms | RX=42/55 PDR=76.36%
+[2027-01-02 11:49:15.936] (+ 550.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=79 | T=18.8C RH=56.79% RSSI=-80dBm RTT=12.952ms | RX=43/56 PDR=76.79%
+[2027-01-02 11:49:25.936] (+ 560.39s) [WARN] [1.1] RSSI yếu: -92 dBm
+[2027-01-02 11:49:25.936] (+ 560.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=80 | T=18.76C RH=56.48% RSSI=-92dBm RTT=12.437ms | RX=44/57 PDR=77.19%
+[2027-01-02 11:49:35.940] (+ 570.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=81 | T=18.79C RH=56.77% RSSI=-85dBm RTT=12.573ms | RX=45/58 PDR=77.59%
+[2027-01-02 11:49:45.953] (+ 580.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=82 | T=18.76C RH=56.68% RSSI=-81dBm RTT=16.838ms | RX=46/59 PDR=77.97%
+[2027-01-02 11:49:55.932] (+ 590.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=83 | T=18.78C RH=56.76% RSSI=-78dBm RTT=30.694ms | RX=47/60 PDR=78.33%
+[2027-01-02 11:50:05.929] (+ 600.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=84 | T=18.75C RH=56.74% RSSI=-76dBm RTT=5.339ms | RX=48/61 PDR=78.69%
+[2027-01-02 11:50:15.951] (+ 610.41s) [WARN] [1.1] RSSI yếu: -87 dBm
+[2027-01-02 11:50:15.951] (+ 610.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=85 | T=18.76C RH=56.8% RSSI=-87dBm RTT=4.461ms | RX=49/62 PDR=79.03%
+[2027-01-02 11:50:25.936] (+ 620.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=86 | T=18.75C RH=56.93% RSSI=-85dBm RTT=21.781ms | RX=50/63 PDR=79.37%
+[2027-01-02 11:50:35.929] (+ 630.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=87 | T=18.73C RH=56.98% RSSI=-77dBm RTT=9.918ms | RX=51/64 PDR=79.69%
+[2027-01-02 11:50:45.938] (+ 640.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=88 | T=18.72C RH=56.83% RSSI=-79dBm RTT=4.157ms | RX=52/65 PDR=80.0%
+[2027-01-02 11:50:55.976] (+ 650.43s) [WARN] [1.1] RSSI yếu: -81 dBm
+[2027-01-02 11:50:55.975] (+ 650.43s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=89 | T=18.71C RH=56.93% RSSI=-81dBm RTT=10.076ms | RX=53/66 PDR=80.3%
+[2027-01-02 11:51:05.934] (+ 660.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=90 | T=18.76C RH=57.1% RSSI=-82dBm RTT=7.419ms | RX=54/67 PDR=80.6%
+[2027-01-02 11:51:15.935] (+ 670.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=91 | T=18.76C RH=57.12% RSSI=-86dBm RTT=10.812ms | RX=55/68 PDR=80.88%
+[2027-01-02 11:51:25.934] (+ 680.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=92 | T=18.78C RH=56.99% RSSI=-81dBm RTT=23.044ms | RX=56/69 PDR=81.16%
+[2027-01-02 11:51:35.949] (+ 690.41s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=93 | T=18.75C RH=56.91% RSSI=-81dBm RTT=9.764ms | RX=57/70 PDR=81.43%
+[2027-01-02 11:51:45.943] (+ 700.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=94 | T=18.76C RH=56.96% RSSI=-87dBm RTT=6.397ms | RX=58/71 PDR=81.69%
+[2027-01-02 11:51:55.987] (+ 710.45s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=95 | T=18.76C RH=56.79% RSSI=-91dBm RTT=21.992ms | RX=59/72 PDR=81.94%
+[2027-01-02 11:52:05.932] (+ 720.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=96 | T=18.76C RH=56.87% RSSI=-85dBm RTT=21.992ms | RX=60/73 PDR=82.19%
+[2027-01-02 11:52:15.943] (+ 730.40s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=97 | T=18.78C RH=56.83% RSSI=-83dBm RTT=311.564ms | RX=61/74 PDR=82.43%
+[2027-01-02 11:52:25.932] (+ 740.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=98 | T=18.78C RH=57.03% RSSI=-88dBm RTT=21.544ms | RX=62/75 PDR=82.67%
+[2027-01-02 11:52:35.934] (+ 750.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=99 | T=18.78C RH=56.61% RSSI=-89dBm RTT=7.497ms | RX=63/76 PDR=82.89%
+[2027-01-02 11:52:45.928] (+ 760.39s) [DATA] src=1.1 sender=1.1 hop=1 run=7970a845 seq=100 | T=18.78C RH=56.33% RSSI=-89dBm RTT=12.893ms | RX=64/77 PDR=83.12%
+[2027-01-02 11:52:46.154] (+ 760.61s) [SUMMARY] [1.1] GW_SUMMARY 1.1: M=100, RX=64, PDR=64.0%, PLR=36.0%, ACK_OK=60, RTT(min/avg/max)=4.157/38.201/457.086ms, RSSI_avg=-86dBm

@@ -15,7 +15,7 @@ WSN SHT3x Multi-Node Live Dashboard (2-Hop Tree) — EE4552 (Nhóm 04)
 - NODE_OFFLINE_S = 20.0 s (< 30 s per FR-05 & Test T6) with automatic T6
   fault-detection and recovery timing log.
 - Per-test CSV session manager: T3, T6, T4_1node, T4_2node, T4_3node,
-  T5_pos1, T5_pos2, T5_pos3_2hop, T5_pos3_1hop, T3_kbB + Download CSV.
+  T5_pos1, T5_pos2, T5_pos3_2hop, T5_pos3_1hop, T3_kbB, T8 + Download CSV.
 - Built-in `--simulate` mode sending real Big-Endian 27B/30B firmware packets
   with a T6 Relay-cut toggle button.
 
@@ -58,7 +58,7 @@ PING_INTERVAL_S: float = 5.0
 WSN_DASHBOARD_HELLO: bytes = b"HELLO_DASHBOARD"
 
 NODE_OFFLINE_S: float = 20.0      # < 30s per FR-05 so T6 red alert triggers reliably
-DEFAULT_EXPECTED_M: int = 50      # M = 50 packets/run for fast field tests (or 100)
+DEFAULT_EXPECTED_M: int = 100     # M = 100 packets/run for all test cases
 SAMPLE_PERIOD_S: float = 2.0      # Used by --simulate mode
 MAX_CHART_POINTS: int = 120       # Sliding window points per node on charts
 MAX_RECENT_PACKETS: int = 80      # Recent packets table rows
@@ -122,6 +122,7 @@ TEST_PRESETS = [
     "T5_pos3_2hop",
     "T5_pos3_1hop",
     "T3_kbB",
+    "T8",
 ]
 
 
@@ -488,7 +489,8 @@ class NodeState:
                 alerts.append(f"ĐỘ ẨM CAO ({self.last_rh:.1f}%)")
             elif self.last_rh < THRESHOLDS["rh_low"]:
                 alerts.append(f"ĐỘ ẨM THẤP ({self.last_rh:.1f}%)")
-        if self.last_rssi is not None and self.last_rssi < THRESHOLDS["rssi_low"]:
+        rssi_warn = status == "ONLINE" and self.last_rssi is not None and self.last_rssi < THRESHOLDS["rssi_low"]
+        if rssi_warn:
             alerts.append(f"RSSI YẾU ({self.last_rssi:.0f} dBm)")
 
         return {
@@ -499,6 +501,7 @@ class NodeState:
             "color": self.color,
             "status": status,
             "alerts": alerts,
+            "rssi_warn": rssi_warn,
             "run_id": self.run_id,
             "sender_addr": self.sender_addr,
             "hop_count": self.hop_count,
@@ -561,6 +564,7 @@ class DashboardStore:
         self._init_default_nodes()
         self._csv_path = ""
         self._events_csv_path = ""
+        self._log_path = ""
         self._prepare_csv_files()
 
     def _init_default_nodes(self) -> None:
@@ -575,12 +579,26 @@ class DashboardStore:
     def _prepare_csv_files(self) -> None:
         self._csv_path = os.path.join(self.data_dir, f"{self.session_name}.csv")
         self._events_csv_path = os.path.join(self.data_dir, f"{self.session_name}_events.csv")
+        self._log_path = os.path.join(self.data_dir, f"{self.session_name}.log")
         if not os.path.exists(self._csv_path):
             with open(self._csv_path, "w", newline="", encoding="utf-8-sig") as f:
                 csv.writer(f).writerow(CSV_HEADERS)
         if not os.path.exists(self._events_csv_path):
             with open(self._events_csv_path, "w", newline="", encoding="utf-8-sig") as f:
                 csv.writer(f).writerow(["timestamp", "elapsed_s", "session", "level", "node", "message"])
+        if not os.path.exists(self._log_path):
+            with open(self._log_path, "w", encoding="utf-8") as f:
+                f.write(
+                    f"# WSN 2-Hop Session Log | session={self.session_name} | "
+                    f"M={self.expected_m} | NODE_OFFLINE_S={self.offline_s}s\n"
+                )
+
+    def _append_log(self, line: str) -> None:
+        try:
+            with open(self._log_path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
 
     def start_new_session(self, name: str, expected_m: Optional[int] = None, overwrite: bool = True) -> str:
         with self.lock:
@@ -595,11 +613,17 @@ class DashboardStore:
             self._init_default_nodes()
             self._csv_path = os.path.join(self.data_dir, f"{self.session_name}.csv")
             self._events_csv_path = os.path.join(self.data_dir, f"{self.session_name}_events.csv")
+            self._log_path = os.path.join(self.data_dir, f"{self.session_name}.log")
             if overwrite:
                 with open(self._csv_path, "w", newline="", encoding="utf-8-sig") as f:
                     csv.writer(f).writerow(CSV_HEADERS)
                 with open(self._events_csv_path, "w", newline="", encoding="utf-8-sig") as f:
                     csv.writer(f).writerow(["timestamp", "elapsed_s", "session", "level", "node", "message"])
+                with open(self._log_path, "w", encoding="utf-8") as f:
+                    f.write(
+                        f"# WSN 2-Hop Session Log | session={self.session_name} | "
+                        f"M={self.expected_m} | NODE_OFFLINE_S={self.offline_s}s\n"
+                    )
             else:
                 self._prepare_csv_files()
             self._log_event(
@@ -614,6 +638,7 @@ class DashboardStore:
         elapsed = round(now - self.session_start_ts, 2)
         ev = {"ts": ts_str, "elapsed_s": elapsed, "level": level, "node": node, "message": message}
         self.events.appendleft(ev)
+        self._append_log(f"[{ts_str}] (+{elapsed:>7.2f}s) [{level}] [{node}] {message}")
         try:
             with open(self._events_csv_path, "a", newline="", encoding="utf-8-sig") as f:
                 csv.writer(f).writerow([ts_str, elapsed, self.session_name, level, node, message])
@@ -724,6 +749,10 @@ class DashboardStore:
                     node.min_rh = node.last_rh if node.min_rh is None else min(node.min_rh, node.last_rh)
                     node.max_rh = node.last_rh if node.max_rh is None else max(node.max_rh, node.last_rh)
                 if rssi is not None:
+                    if float(rssi) < THRESHOLDS["rssi_low"] and (
+                        node.last_rssi is None or node.last_rssi >= THRESHOLDS["rssi_low"]
+                    ):
+                        self._log_event("WARN", addr, f"RSSI yếu: {float(rssi):.0f} dBm")
                     node.last_rssi = float(rssi)
                     node.rssi_vals.append(float(rssi))
                 if rtt is not None and float(rtt) > 0:
@@ -777,6 +806,20 @@ class DashboardStore:
             except OSError:
                 pass
 
+            if pkt["pkt_type"] == "DATA":
+                dup_tag = " [DUP]" if is_dup else ""
+                t_txt = f"{row['temp_c']}C" if row["temp_c"] != "" else "NA"
+                rh_txt = f"{row['rh_pct']}%" if row["rh_pct"] != "" else "NA"
+                rssi_txt = f"{row['rssi_dbm']}dBm" if row["rssi_dbm"] != "" else "NA"
+                rtt_txt = f"{row['prev_rtt_ms']}ms" if row["prev_rtt_ms"] != "" else "NA"
+                self._append_log(
+                    f"[{ts_str}] (+{elapsed:>7.2f}s) [DATA]{dup_tag} "
+                    f"src={addr} sender={row['sender_addr']} hop={row['hop_count']} "
+                    f"run={pkt_run} seq={row['seq']} | T={t_txt} RH={rh_txt} "
+                    f"RSSI={rssi_txt} RTT={rtt_txt} | RX={row['rx_count']}/{row['expected_m']} "
+                    f"PDR={row['pdr_pct']}%"
+                )
+
     def check_offline_watchdog(self) -> None:
         """Called every 0.5s to trigger T6 OFFLINE alerts at exact NODE_OFFLINE_S."""
         with self.lock:
@@ -820,6 +863,7 @@ class DashboardStore:
                 "session": self.session_name,
                 "csv_file": os.path.basename(self._csv_path),
                 "csv_path": self._csv_path,
+                "log_file": os.path.basename(self._log_path),
                 "udp_port": self.udp_port,
                 "gateway_target": self.gateway_target,
                 "offline_s": self.offline_s,
@@ -829,6 +873,7 @@ class DashboardStore:
                 "total_udp_rx": self.total_udp_rx,
                 "unknown_udp_rx": self.unknown_udp_rx,
                 "offline_nodes": offline_nodes,
+                "weak_rssi_nodes": [n["addr"] for n in nodes_out if n["rssi_warn"]],
                 "thresholds": THRESHOLDS,
                 "presets": TEST_PRESETS,
                 "nodes": nodes_out,
@@ -843,6 +888,14 @@ class DashboardStore:
                 with open(self._csv_path, "rb") as f:
                     return fname, f.read()
             return fname, (",".join(CSV_HEADERS) + "\n").encode("utf-8-sig")
+
+    def read_log_bytes(self) -> Tuple[str, bytes]:
+        with self.lock:
+            fname = os.path.basename(self._log_path)
+            if os.path.exists(self._log_path):
+                with open(self._log_path, "rb") as f:
+                    return fname, f.read()
+            return fname, b""
 
 
 # ==============================================================================
@@ -960,267 +1013,635 @@ INDEX_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WSN SHT3x Multi-Node Dashboard (2-Hop Tree) — Nhóm 04</title>
+<title>WSN SHT3x Telemetry — Nhiệt độ & Độ ẩm</title>
 <style>
   :root {
-    --bg: #0b1120;
-    --card: #111827;
-    --card-border: #1f2937;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #3b82f6;
-    --green: #10b981;
-    --red: #ef4444;
-    --amber: #f59e0b;
-    --cyan: #38bdf8;
+    --bg-page: #F8FAFC;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F1F5F9;
+    --border: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --ink-primary: #0F172A;
+    --ink-secondary: #475569;
+    --ink-muted: #64748B;
+    --brand-deep: #1E40AF;
+    --brand-blue: #3B82F6;
+    --brand-soft: #EFF6FF;
+    --brand-border: #BFDBFE;
+    --ok-bg: #ECFDF5;
+    --ok-ink: #047857;
+    --ok-border: #A7F3D0;
+    --warn-bg: #FFFBEB;
+    --warn-ink: #B45309;
+    --warn-border: #FDE68A;
+    --err-bg: #FEF2F2;
+    --err-ink: #B91C1C;
+    --err-border: #FECACA;
+    --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    padding: 16px 20px 28px;
-    line-height: 1.4;
-  }
-  .container { max-width: 1440px; margin: 0 auto; }
 
-  .topbar {
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 12px; margin-bottom: 14px;
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--ink-primary);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
   }
-  .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.2px; }
-  .brand .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-  .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-    background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35);
+
+  /* Top SaaS Navigation Bar */
+  .navbar {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    box-shadow: var(--shadow-sm);
   }
-  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; animation: pulse 1.6s infinite; }
-  .pill.warn { background: rgba(239, 68, 68, 0.18); color: #f87171; border-color: rgba(239, 68, 68, 0.5); }
-  .pill.warn .dot { background: #ef4444; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .navbar-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--brand-deep), var(--brand-blue));
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: -0.5px;
+    box-shadow: 0 2px 6px rgba(30, 64, 175, 0.25);
+  }
+  .brand-text h1 {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    letter-spacing: -0.02em;
+  }
+  .brand-text .sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .nav-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--brand-soft);
+    color: var(--brand-deep);
+    border: 1px solid var(--brand-border);
+  }
+  .status-pill .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--brand-blue);
+    animation: pulse 1.8s infinite;
+  }
+  .status-pill.danger {
+    background: var(--err-bg);
+    color: var(--err-ink);
+    border-color: var(--err-border);
+  }
+  .status-pill.danger .dot {
+    background: #DC2626;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+  }
 
   .btn {
-    border: none; border-radius: 8px; padding: 8px 14px; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; transition: opacity 0.15s, transform 0.08s; text-decoration: none;
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
   }
-  .btn:hover { opacity: 0.9; }
-  .btn:active { transform: scale(0.98); }
-  .btn-primary { background: #2563eb; color: #fff; }
-  .btn-success { background: #059669; color: #fff; }
-  .btn-danger  { background: #dc2626; color: #fff; }
-  .btn-amber   { background: #d97706; color: #fff; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--brand-deep);
+    color: #FFFFFF;
+    box-shadow: 0 1px 2px rgba(30, 64, 175, 0.25);
+  }
+  .btn-primary:hover { background: #1D4ED8; }
+  .btn-outline {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    border-color: var(--border-strong);
+  }
+  .btn-outline:hover { background: var(--bg-subtle); border-color: var(--brand-blue); color: var(--brand-deep); }
+  .btn-danger {
+    background: #DC2626;
+    color: #FFFFFF;
+  }
+  .btn-danger:hover { background: #B91C1C; }
+  .btn-success {
+    background: #059669;
+    color: #FFFFFF;
+  }
+  .btn-success:hover { background: #047857; }
 
+  /* Main Container */
+  .container {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px 24px 36px;
+  }
+
+  /* Alert Banners */
   #alertBanner {
     display: none;
-    background: linear-gradient(90deg, #991b1b, #dc2626);
-    border: 2px solid #fca5a5;
-    border-radius: 12px;
-    padding: 12px 18px;
-    margin-bottom: 14px;
+    background: var(--err-bg);
+    border: 1px solid #F87171;
+    border-left: 5px solid #DC2626;
+    border-radius: 10px;
+    padding: 13px 18px;
+    margin-bottom: 16px;
     align-items: center;
     justify-content: space-between;
-    animation: flashBorder 1.1s infinite;
+    box-shadow: var(--shadow-md);
   }
   #alertBanner.show { display: flex; }
-  @keyframes flashBorder {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.65); }
-    50% { box-shadow: 0 0 22px 4px rgba(239,68,68,0.85); }
+  .alert-title { font-size: 14.5px; font-weight: 700; color: #991B1B; }
+  .alert-sub { font-size: 12.5px; color: #B91C1C; margin-top: 2px; }
+  .alert-clock {
+    font-size: 12px; font-weight: 700; color: #991B1B;
+    background: #FEE2E2; padding: 4px 10px; border-radius: 6px;
   }
-  .alert-title { font-size: 16px; font-weight: 800; color: #fff; }
-  .alert-sub { font-size: 12.5px; color: #fee2e2; margin-top: 2px; }
 
-  .session-bar {
-    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
-    padding: 10px 14px; margin-bottom: 14px;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  #rssiBanner {
+    display: none;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-left: 5px solid #D97706;
+    border-radius: 10px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #92400E;
+    box-shadow: var(--shadow-sm);
   }
-  .session-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .session-group label { font-size: 12px; color: var(--muted); font-weight: 600; }
-  select, input[type="text"], input[type="number"] {
-    background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 7px;
-    padding: 6px 10px; font-size: 12.5px; outline: none;
-  }
-  select:focus, input:focus { border-color: #3b82f6; }
+  #rssiBanner.show { display: block; }
 
+  /* Control / Session Toolbar */
+  .toolbar {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .toolbar-group label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+  select, input[type="text"] {
+    background: var(--bg-page);
+    color: var(--ink-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 13px;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  select:focus, input[type="text"]:focus {
+    background: #FFFFFF;
+    border-color: var(--brand-blue);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  }
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .meta-chip strong { color: var(--brand-deep); font-weight: 700; }
+
+  /* Node Cards Grid */
   .nodes-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 14px; margin-bottom: 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
   }
   .node-card {
-    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
-    padding: 14px 16px; position: relative; transition: border-color 0.2s, box-shadow 0.2s;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.2s ease;
+  }
+  .node-card:hover {
+    box-shadow: var(--shadow-md);
+    border-color: var(--brand-border);
   }
   .node-card.offline {
-    border: 2px solid #ef4444;
-    background: linear-gradient(180deg, rgba(127,29,29,0.36), #111827 75%);
-    box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+    border: 1.5px solid #EF4444;
+    background: linear-gradient(180deg, #FEF2F2 0%, #FFFFFF 45%);
+    box-shadow: 0 4px 14px rgba(220, 38, 38, 0.12);
   }
-  .node-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .node-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
-  .swatch { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-  .badge {
-    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.3px;
+  .node-card.rssi-warn {
+    border: 1.5px solid #F59E0B;
   }
-  .badge-online  { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
-  .badge-offline { background: #dc2626; color: #fff; border: 1px solid #fca5a5; }
-  .badge-stopped { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
-  .badge-wait    { background: rgba(148,163,184,0.18); color: #cbd5e1; border: 1px solid #475569; }
 
-  .metrics-main { display: flex; gap: 18px; align-items: baseline; margin-bottom: 10px; }
-  .big-val { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .big-val.temp { color: #fb7185; }
-  .big-val.rh   { color: #38bdf8; }
-  .big-unit { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 2px; }
-
-  .stats-row {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
-    background: #0b1220; border: 1px solid #1e293b; border-radius: 8px; padding: 8px;
+  .node-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+  .node-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .node-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .node-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.2;
+  }
+  .node-role {
     font-size: 11.5px;
-  }
-  .stat-cell .k { color: var(--muted); font-size: 10.5px; }
-  .stat-cell .v { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
-  .node-foot {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-top: 8px; font-size: 11.5px; color: var(--muted);
-  }
-  .node-alert-line {
-    margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #fca5a5;
-    background: rgba(220,38,38,0.22); border-radius: 6px; padding: 4px 8px;
+    color: var(--ink-muted);
+    margin-top: 2px;
   }
 
+  .badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .badge-online  { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-border); }
+  .badge-offline { background: #DC2626; color: #FFFFFF; }
+  .badge-stopped { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-border); }
+  .badge-wait    { background: var(--bg-subtle); color: var(--ink-muted); border: 1px solid var(--border); }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .kpi-box {
+    background: var(--bg-page);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 4px;
+  }
+  .kpi-value {
+    font-size: 28px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .kpi-value.temp { color: var(--ink-primary); }
+  .kpi-value.rh   { color: var(--brand-deep); }
+  .kpi-unit {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-left: 2px;
+  }
+
+  .node-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--ink-muted);
+    padding-top: 8px;
+    border-top: 1px solid var(--bg-subtle);
+  }
+  .node-alert-tag {
+    margin-top: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    border: 1px solid var(--warn-border);
+  }
+  .node-card.offline .node-alert-tag {
+    background: #FEE2E2;
+    color: #991B1B;
+    border-color: #FCA5A5;
+  }
+
+  /* Charts Section */
   .charts-grid {
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 14px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-bottom: 18px;
   }
   @media (max-width: 960px) { .charts-grid { grid-template-columns: 1fr; } }
-  .panel {
-    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
-    padding: 14px 16px;
-  }
-  .panel-head {
-    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
-  }
-  .panel-title { font-size: 13px; font-weight: 700; letter-spacing: 0.4px; color: #cbd5e1; text-transform: uppercase; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: #cbd5e1; }
-  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
-  canvas.chart { width: 100%; height: 245px; display: block; }
-  canvas.chart-sm { width: 100%; height: 185px; display: block; }
 
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--bg-subtle);
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title::before {
+    content: "";
+    width: 4px;
+    height: 15px;
+    border-radius: 2px;
+    background: var(--brand-blue);
+    display: inline-block;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  canvas.chart {
+    width: 100%;
+    height: 280px;
+    display: block;
+  }
+
+  /* Bottom Grid: Table & Event Log */
   .bottom-grid {
-    display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
   }
-  @media (max-width: 1050px) { .bottom-grid { grid-template-columns: 1fr; } }
-  .table-wrap { overflow-x: auto; max-height: 280px; overflow-y: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 960px) { .bottom-grid { grid-template-columns: 1fr; } }
+
+  .table-wrap {
+    overflow-x: auto;
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
   th {
-    text-align: left; padding: 7px 8px; color: var(--muted); font-size: 11px; text-transform: uppercase;
-    border-bottom: 1px solid #1f2937; position: sticky; top: 0; background: var(--card);
+    text-align: left;
+    padding: 9px 12px;
+    background: var(--bg-page);
+    color: var(--ink-secondary);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
   }
-  td { padding: 6px 8px; border-bottom: 1px solid rgba(31,41,55,0.65); white-space: nowrap; }
-  tr:hover td { background: rgba(59,130,246,0.06); }
-  .ev-list { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--bg-subtle);
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+  tbody tr:hover td {
+    background: var(--brand-soft);
+  }
+
+  .ev-list {
+    max-height: 280px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .ev-item {
-    font-size: 12px; padding: 7px 10px; border-radius: 8px; background: #0f172a;
-    border-left: 3px solid #3b82f6;
+    font-size: 12.5px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--bg-page);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--brand-blue);
+    color: var(--ink-primary);
   }
-  .ev-item.OFFLINE  { border-left-color: #ef4444; background: rgba(127,29,29,0.28); }
-  .ev-item.RECOVERY { border-left-color: #10b981; background: rgba(6,78,59,0.28); }
-  .ev-item.SUMMARY  { border-left-color: #f59e0b; background: rgba(120,53,15,0.24); }
-  .ev-item.WARN     { border-left-color: #f59e0b; }
-  .ev-meta { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+  .ev-item.OFFLINE {
+    background: var(--err-bg);
+    border-color: var(--err-border);
+    border-left-color: #DC2626;
+    color: #991B1B;
+  }
+  .ev-item.RECOVERY {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    border-left-color: #059669;
+    color: #065F46;
+  }
+  .ev-item.WARN {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    border-left-color: #D97706;
+    color: #92400E;
+  }
+  .ev-meta {
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+    font-weight: 500;
+  }
 </style>
 </head>
 <body>
-<div class="container">
-  <div class="topbar">
+
+<header class="navbar">
+  <div class="navbar-inner">
     <div class="brand">
-      <h1>WSN SHT3x Multi-Node Gateway Dashboard (2-Hop Tree)</h1>
-      <div class="sub" id="subInfo">UDP :5001 <-> Gateway 192.168.4.1:5000 • NODE_OFFLINE_S = 20.0s (FR-05) • Auto-CSV</div>
+      <div class="brand-logo">WSN</div>
+      <div class="brand-text">
+        <h1>WSN</h1>
+        <div class="sub">Giám sát Nhiệt độ &amp; Độ ẩm đa nút </div>
+      </div>
     </div>
-    <div class="top-actions">
-      <div class="pill" id="livePill"><span class="dot"></span><span id="liveText">LIVE UDP</span></div>
-      <button class="btn btn-amber" id="simCutBtn" style="display:none" onclick="toggleSimCut()">⚡ Mô phỏng T6: Ngắt Relay 1.1</button>
-      <a class="btn btn-primary" href="/download.csv" id="dlCsvBtn">⬇ Download CSV</a>
+    <div class="nav-actions">
+      <div class="status-pill" id="livePill"><span class="dot"></span><span id="liveText">LIVE UDP</span></div>
+      <button class="btn btn-danger" id="simCutBtn" style="display:none" onclick="toggleSimCut()">⚡ Mô phỏng: Ngắt Relay 1.1</button>
+      <a class="btn btn-outline" href="/download.log">Tải log</a>
+      <a class="btn btn-outline" href="/download.csv" id="dlCsvBtn">⬇ Xuất CSV</a>
     </div>
   </div>
+</header>
 
+<main class="container">
   <div id="alertBanner">
     <div>
-      <div class="alert-title" id="alertBannerTitle">🚨 CẢNH BÁO MẤT KẾT NỐI NÚT / RELAY (OFFLINE)</div>
-      <div class="alert-sub" id="alertBannerSub">Phát hiện mất tín hiệu vượt ngưỡng 20s (&lt; 30s theo FR-05)</div>
+      <div class="alert-title" id="alertBannerTitle"> CẢNH BÁO MẤT KẾT NỐI NÚT (OFFLINE)</div>
+      <div class="alert-sub" id="alertBannerSub">Phát hiện mất tín hiệu vượt ngưỡng 20s</div>
     </div>
-    <div style="font-size:13px;font-weight:800;color:#fff" id="alertBannerClock"></div>
+    <div class="alert-clock" id="alertBannerClock"></div>
   </div>
 
-  <div class="session-bar">
-    <div class="session-group">
-      <label for="presetSelect">Bài test:</label>
+  <div id="rssiBanner"></div>
+
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <label for="presetSelect">Phiên đo:</label>
       <select id="presetSelect" onchange="document.getElementById('sessionInput').value = this.value"></select>
       <label for="sessionInput">Tên file CSV:</label>
-      <input type="text" id="sessionInput" value="T3" style="width:140px" />
-      <label for="mInput">M (gói):</label>
-      <input type="number" id="mInput" value="50" min="1" max="10000" style="width:72px" />
-      <button class="btn btn-success" onclick="startSession()">▶ Bắt đầu phiên mới (Reset &amp; Ghi CSV)</button>
+      <input type="text" id="sessionInput" value="T3" style="width:150px" />
+      <label for="mInput">M (gói)</label>
+      <input type="number" id="mInput" value="100" min="1" max="10000" style="width:82px;padding:8px" />
+      <button class="btn btn-primary" onclick="startSession()">▶ Bắt đầu phiên mới</button>
     </div>
-    <div class="session-group" style="font-size:12px;color:#94a3b8">
-      <span>Đang ghi: <strong style="color:#38bdf8" id="activeCsvLabel">T3.csv</strong></span>
-      <span>•</span>
-      <span>Tổng gói UDP: <strong style="color:#f8fafc" id="totalRxLabel">0</strong></span>
-      <span>•</span>
-      <span id="serverClock">--:--:--</span>
+    <div class="toolbar-group">
+      <span class="meta-chip">File lưu trữ: <strong id="activeCsvLabel">T3.csv</strong></span>
+      <span class="meta-chip">Cập nhật: <strong id="serverClock">--:--:--</strong></span>
     </div>
   </div>
 
-  <div class="nodes-grid" id="nodesGrid"></div>
+  <section class="nodes-grid" id="nodesGrid"></section>
 
-  <div class="charts-grid">
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Biểu đồ Nhiệt độ (°C) — Đa nút thời gian thực</span>
+  <section class="charts-grid">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Biểu đồ Nhiệt độ (°C)</span>
         <div class="legend" id="legendTemp"></div>
       </div>
       <canvas id="chartTemp" class="chart"></canvas>
     </div>
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Biểu đồ Độ ẩm (% RH) — Đa nút thời gian thực</span>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Biểu đồ Độ ẩm (% RH)</span>
         <div class="legend" id="legendRh"></div>
       </div>
       <canvas id="chartRh" class="chart"></canvas>
     </div>
-  </div>
+  </section>
 
-  <div class="charts-grid">
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Cường độ tín hiệu RSSI (dBm) — Theo dõi T5</span>
-        <div class="legend" id="legendRssi"></div>
-      </div>
-      <canvas id="chartRssi" class="chart-sm"></canvas>
+  <details id="network" class="card" style="margin-bottom:20px">
+    <summary style="cursor:pointer;font-weight:700">Thông số mạng · PDR, PLR, RSSI và RTT</summary>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Nút</th><th>Qua</th><th>Hop</th><th>RX/M</th><th>Trùng</th><th>PDR</th><th>PLR</th><th>RSSI TB</th><th>RTT TB</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table></div>
+    <div class="charts-grid">
+      <div><strong>RSSI (dBm)</strong><div class="legend" id="legendRssi"></div><canvas class="chart" id="chartRssi"></canvas></div>
+      <div><strong>RTT (ms)</strong><div class="legend" id="legendRtt"></div><canvas class="chart" id="chartRtt"></canvas></div>
     </div>
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Độ trễ khứ hồi Prev RTT (ms) — Theo dõi T3 / T4</span>
-        <div class="legend" id="legendRtt"></div>
-      </div>
-      <canvas id="chartRtt" class="chart-sm"></canvas>
-    </div>
-  </div>
-
-  <div class="bottom-grid">
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Gói tin gần nhất (27B DATA / 30B STOP)</span>
-        <span style="font-size:11.5px;color:#94a3b8">Hiển thị tối đa 30 gói mới nhất</span>
+  </details>
+  <section class="bottom-grid">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Dữ liệu đo gần nhất</span>
+        <span style="font-size:12px;color:var(--ink-muted)">30 gói gần nhất</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Thời gian</th><th>Loại</th><th>Src</th><th>Sender</th><th>Hop</th>
-              <th>Seq</th><th>Nhiệt độ</th><th>Độ ẩm</th><th>RSSI</th><th>RTT</th><th>PDR</th>
+              <th>Thời gian</th>
+              <th>Nút cảm biến</th>
+              <th>Nhiệt độ</th>
+              <th>Độ ẩm</th>
             </tr>
           </thead>
           <tbody id="pktBody"></tbody>
@@ -1228,19 +1649,31 @@ INDEX_HTML = r"""<!DOCTYPE html>
       </div>
     </div>
 
-    <div class="panel">
-      <div class="panel-head">
-        <span class="panel-title">Nhật ký Cảnh báo T6 (OFFLINE / Khôi phục) &amp; GW_SUMMARY</span>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Nhật ký Cảnh báo &amp; Sự kiện</span>
       </div>
       <div class="ev-list" id="eventsList"></div>
     </div>
-  </div>
-</div>
+  </section>
+</main>
 
 <script>
 let presetsLoaded = false;
 
-function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, thresholdVal) {
+// Bảng màu line chart tinh chỉnh hài hòa trên nền trắng #FFFFFF
+const CHART_COLORS = {
+  "1.1":   "#1E40AF", // Deep Blue
+  "1.1.1": "#3B82F6", // Bright SaaS Blue
+  "1.1.2": "#0D9488", // Teal
+  "1.2":   "#6366F1"  // Indigo
+};
+
+function getNodeColor(n) {
+  return CHART_COLORS[n.addr] || n.color || "#3B82F6";
+}
+
+function drawMultiLineChart(canvasId, nodes, field, fixedMin, fixedMax, thresholdVal) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
@@ -1254,7 +1687,7 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
   const W = rect.width;
   const H = rect.height;
 
-  const padL = 52, padR = 16, padT = 14, padB = 26;
+  const padL = 50, padR = 16, padT = 14, padB = 26;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
@@ -1265,7 +1698,7 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
   for (const n of nodes) {
     const pts = (n.history || []).filter(p => p[field] !== null && p[field] !== undefined);
     if (pts.length > 0) {
-      series.push({ node: n, pts });
+      series.push({ node: n, color: getNodeColor(n), pts });
       for (const p of pts) allVals.push(Number(p[field]));
     }
   }
@@ -1284,29 +1717,29 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
   if (Math.abs(yMax - yMin) < 0.01) { yMin -= 1; yMax += 1; }
 
   const gridSteps = 5;
-  ctx.font = "11px sans-serif";
+  ctx.font = "11px -apple-system, BlinkMacSystemFont, sans-serif";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (let i = 0; i <= gridSteps; i++) {
     const frac = i / gridSteps;
     const y = padT + plotH * (1 - frac);
     const val = yMin + (yMax - yMin) * frac;
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.strokeStyle = "#E2E8F0";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(W - padR, y);
     ctx.stroke();
 
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(val.toFixed(1), padL - 7, y);
+    ctx.fillStyle = "#64748B";
+    ctx.fillText(val.toFixed(1), padL - 8, y);
   }
 
   if (thresholdVal !== null && thresholdVal !== undefined && thresholdVal >= yMin && thresholdVal <= yMax) {
     const ty = padT + (1 - (thresholdVal - yMin) / (yMax - yMin)) * plotH;
     ctx.save();
     ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = "rgba(239, 68, 68, 0.65)";
+    ctx.strokeStyle = "rgba(220, 38, 38, 0.55)";
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(padL, ty);
@@ -1316,10 +1749,10 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
   }
 
   if (series.length === 0) {
-    ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "13px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Đang chờ dữ liệu UDP từ Gateway / các nút...", padL + plotW / 2, padT + plotH / 2);
+    ctx.fillText("Đang chờ dữ liệu…", padL + plotW / 2, padT + plotH / 2);
     return;
   }
 
@@ -1339,13 +1772,13 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
     const frac = i / xTicks;
     const x = padL + plotW * frac;
     const tSec = minTs + (maxTs - minTs) * frac;
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(tSec.toFixed(0) + "s", x, H - padB + 7);
+    ctx.fillStyle = "#64748B";
+    ctx.fillText(tSec.toFixed(0) + "s", x, H - padB + 8);
   }
 
   for (const s of series) {
-    ctx.strokeStyle = s.node.color;
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.4;
     ctx.lineJoin = "round";
     ctx.beginPath();
     let lastX = 0, lastY = 0;
@@ -1358,10 +1791,13 @@ function drawMultiLineChart(canvasId, nodes, field, unit, fixedMin, fixedMax, th
     });
     ctx.stroke();
 
-    ctx.fillStyle = s.node.color;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
   }
 }
 
@@ -1369,7 +1805,7 @@ function renderLegend(elId, nodes) {
   const el = document.getElementById(elId);
   if (!el) return;
   el.innerHTML = nodes.map(n =>
-    `<span class="legend-item"><span class="swatch" style="background:${n.color}"></span>${n.addr}</span>`
+    `<span class="legend-item"><span class="node-dot" style="background:${getNodeColor(n)};width:9px;height:9px"></span>${n.addr}</span>`
   ).join("");
 }
 
@@ -1388,11 +1824,7 @@ function renderState(data) {
     presetsLoaded = true;
   }
 
-  document.getElementById("subInfo").textContent =
-    `UDP :${data.udp_port} <-> Gateway ${data.gateway_target} • NODE_OFFLINE_S = ${data.offline_s.toFixed(1)}s (FR-05 < 30s) • Auto-log: ${data.csv_file}` +
-    (data.simulate ? " • [SIMULATION MODE]" : "");
   document.getElementById("activeCsvLabel").textContent = data.csv_file;
-  document.getElementById("totalRxLabel").textContent = data.total_udp_rx;
   document.getElementById("serverClock").textContent = data.server_time;
 
   const simBtn = document.getElementById("simCutBtn");
@@ -1400,13 +1832,14 @@ function renderState(data) {
     simBtn.style.display = "inline-flex";
     if (data.sim_relay_cut) {
       simBtn.className = "btn btn-success";
-      simBtn.textContent = "🔌 Mô phỏng T6: Cắm lại Relay 1.1";
+      simBtn.textContent = "🔌 Mô phỏng: Cắm lại Relay 1.1";
     } else {
       simBtn.className = "btn btn-danger";
-      simBtn.textContent = "⚡ Mô phỏng T6: Ngắt Relay 1.1";
+      simBtn.textContent = "⚡ Mô phỏng: Ngắt Relay 1.1";
     }
   }
 
+  // Banner cảnh báo mất nút (OFFLINE)
   const banner = document.getElementById("alertBanner");
   const pill = document.getElementById("livePill");
   const liveText = document.getElementById("liveText");
@@ -1415,58 +1848,64 @@ function renderState(data) {
     document.getElementById("alertBannerTitle").textContent =
       `🚨 CẢNH BÁO OFFLINE: Mất tín hiệu từ nút ${data.offline_nodes.join(", ")}`;
     document.getElementById("alertBannerSub").textContent =
-      `Đã vượt ngưỡng NODE_OFFLINE_S = ${data.offline_s.toFixed(0)}s (đạt yêu cầu FR-05 < 30s). Kiểm tra nguồn Relay 1.1 hoặc liên kết Wi-Fi!`;
+      `Đã vượt ngưỡng ${data.offline_s.toFixed(0)}s. Vui lòng kiểm tra nguồn hoặc kết nối của nút!`;
     document.getElementById("alertBannerClock").textContent = data.server_time;
-    pill.classList.add("warn");
+    pill.classList.add("danger");
     liveText.textContent = `ALERT: ${data.offline_nodes.length} OFFLINE`;
   } else {
     banner.classList.remove("show");
-    pill.classList.remove("warn");
-    liveText.textContent = data.simulate ? "SIM UDP LIVE" : "LIVE UDP";
+    pill.classList.remove("danger");
+    liveText.textContent = data.simulate ? "SIMULATION LIVE" : (data.total_udp_rx ? "Đã nhận UDP" : "Chờ dữ liệu UDP");
   }
 
+  // Banner cảnh báo RSSI yếu
+  const rssiBanner = document.getElementById("rssiBanner");
+  if (data.weak_rssi_nodes && data.weak_rssi_nodes.length > 0) {
+    rssiBanner.classList.add("show");
+    rssiBanner.textContent =
+      `⚠ CẢNH BÁO TÍN HIỆU RSSI YẾU (< ${data.thresholds.rssi_low} dBm): ${data.weak_rssi_nodes.join(" • ")}`;
+  } else {
+    rssiBanner.classList.remove("show");
+  }
+
+  // Thẻ Node
   const grid = document.getElementById("nodesGrid");
   grid.innerHTML = data.nodes.map(n => {
     const isOff = n.status === "OFFLINE";
+    const isRssiWarn = !isOff && n.rssi_warn;
     const badgeCls = isOff ? "badge-offline"
       : (n.status === "ONLINE" ? "badge-online"
       : (n.status === "STOPPED" ? "badge-stopped" : "badge-wait"));
-    const routeTxt = n.hop_count
-      ? `src=${n.addr} → sender=${n.sender_addr || "--"} (hop=${n.hop_count})`
-      : `${n.role} (${n.hex})`;
-    const ageTxt = n.last_seen_age_s !== null ? `${n.last_seen_age_s.toFixed(1)}s trước` : "Chưa có gói";
+    const ageTxt = n.last_seen_age_s !== null ? `${n.last_seen_age_s.toFixed(1)}s trước` : "Chưa có dữ liệu";
     const alertHtml = n.alerts && n.alerts.length
-      ? `<div class="node-alert-line">⚠ ${n.alerts.join(" • ")}</div>`
+      ? `<div class="node-alert-tag">⚠ ${n.alerts.join(" • ")}</div>`
       : "";
-    const t6Info = (n.last_detect_s !== null || n.last_recover_s !== null)
-      ? `<span style="color:#fbbf24">T6: detect=${n.last_detect_s ?? "--"}s | rec=${n.last_recover_s ?? "--"}s</span>`
-      : `<span>Run: ${n.run_id || "--"}</span>`;
+    const dotColor = getNodeColor(n);
     return `
-      <div class="node-card ${isOff ? "offline" : ""}">
+      <div class="node-card ${isOff ? "offline" : (isRssiWarn ? "rssi-warn" : "")}">
         <div class="node-head">
-          <div class="node-title">
-            <span class="swatch" style="background:${n.color}"></span>
-            <span>${n.label}</span>
+          <div class="node-title-wrap">
+            <span class="node-dot" style="background:${dotColor}"></span>
+            <div>
+              <div class="node-name">${n.label}</div>
+              <div class="node-role">${n.role}</div>
+            </div>
           </div>
           <span class="badge ${badgeCls}">${n.status}</span>
         </div>
-        <div class="metrics-main">
-          <div><span class="big-val temp">${fmt(n.last_temp, 2)}</span><span class="big-unit">°C</span></div>
-          <div><span class="big-val rh">${fmt(n.last_rh, 2)}</span><span class="big-unit">%RH</span></div>
-        </div>
-        <div class="stats-row">
-          <div class="stat-cell"><div class="k">PDR / PLR</div><div class="v" style="color:${n.pdr_pct >= 90 ? '#34d399' : '#f87171'}">${fmt(n.pdr_pct, 1, "%")}</div></div>
-          <div class="stat-cell"><div class="k">RX / M</div><div class="v">${n.rx_unique}/${n.expected_m}</div></div>
-          <div class="stat-cell"><div class="k">RSSI (avg)</div><div class="v">${fmt(n.last_rssi, 0)} (${fmt(n.avg_rssi, 0)})</div></div>
-          <div class="stat-cell"><div class="k">RTT ms (avg)</div><div class="v">${fmt(n.last_rtt, 1)} (${fmt(n.avg_rtt, 1)})</div></div>
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">Nhiệt độ</div>
+            <div><span class="kpi-value temp">${fmt(n.last_temp, 2)}</span><span class="kpi-unit">°C</span></div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Độ ẩm</div>
+            <div><span class="kpi-value rh">${fmt(n.last_rh, 2)}</span><span class="kpi-unit">%RH</span></div>
+          </div>
         </div>
         <div class="node-foot">
-          <span>${routeTxt}</span>
-          <span>Last seen: <strong style="color:${isOff ? '#f87171' : '#e2e8f0'}">${ageTxt}</strong></span>
-        </div>
-        <div class="node-foot" style="margin-top:3px">
-          <span>DUP: ${n.dup_count} • GAP: ${n.gap_count} • MaxSeq: ${n.max_seq}</span>
-          ${t6Info}
+          <span>Trạng thái truyền</span>
+          <span>Cập nhật: <strong style="color:${isOff ? '#DC2626' : '#0F172A'}">${ageTxt}</strong></span>
         </div>
         ${alertHtml}
       </div>
@@ -1475,28 +1914,28 @@ function renderState(data) {
 
   renderLegend("legendTemp", data.nodes);
   renderLegend("legendRh", data.nodes);
-  renderLegend("legendRssi", data.nodes);
-  renderLegend("legendRtt", data.nodes);
 
-  drawMultiLineChart("chartTemp", data.nodes, "temp_c", "°C", null, null, data.thresholds.temp_high);
-  drawMultiLineChart("chartRh", data.nodes, "rh_pct", "%", null, null, data.thresholds.rh_high);
-  drawMultiLineChart("chartRssi", data.nodes, "rssi_dbm", "dBm", -95, -35, data.thresholds.rssi_low);
-  drawMultiLineChart("chartRtt", data.nodes, "rtt_ms", "ms", 0, null, null);
+  drawMultiLineChart("chartTemp", data.nodes, "temp_c", null, null, data.thresholds.temp_high);
+  drawMultiLineChart("chartRh", data.nodes, "rh_pct", null, null, data.thresholds.rh_high);
 
+  if (document.getElementById("network").open) {
+    document.getElementById("metrics").innerHTML = data.nodes.map(n => `
+      <tr><td>${n.addr}</td><td>${n.sender_addr || "—"}</td><td>${n.hop_count || "—"}</td>
+      <td>${n.rx_unique}/${n.expected_m}</td><td>${n.dup_count}</td>
+      <td>${fmt(n.pdr_pct,2,"%")}</td><td>${fmt(n.plr_pct,2,"%")}</td>
+      <td>${fmt(n.avg_rssi,1," dBm")}</td><td>${fmt(n.avg_rtt,2," ms")}</td></tr>`).join("");
+    renderLegend("legendRssi", data.nodes);
+    renderLegend("legendRtt", data.nodes);
+    drawMultiLineChart("chartRssi", data.nodes, "rssi_dbm", null, null, data.thresholds.rssi_low);
+    drawMultiLineChart("chartRtt", data.nodes, "rtt_ms", 0, null, null);
+  }
   const tbody = document.getElementById("pktBody");
   tbody.innerHTML = (data.recent_packets || []).map(p => `
     <tr>
       <td>${(p.timestamp || "").split(" ")[1] || p.timestamp}</td>
-      <td><strong style="color:${p.pkt_type === 'STOP' ? '#f59e0b' : '#38bdf8'}">${p.pkt_type}</strong></td>
-      <td><strong>${p.src_addr}</strong></td>
-      <td>${p.sender_addr}</td>
-      <td>${p.hop_count}</td>
-      <td>${p.seq}${p.is_dup ? ' <span style="color:#f59e0b">(DUP)</span>' : ''}</td>
-      <td style="color:#fb7185">${p.temp_c !== "" ? fmt(p.temp_c, 2, " °C") : "--"}</td>
-      <td style="color:#38bdf8">${p.rh_pct !== "" ? fmt(p.rh_pct, 2, " %") : "--"}</td>
-      <td>${p.rssi_dbm !== "" ? fmt(p.rssi_dbm, 0, " dBm") : "--"}</td>
-      <td>${p.prev_rtt_ms !== "" ? fmt(p.prev_rtt_ms, 1, " ms") : "--"}</td>
-      <td>${fmt(p.pdr_pct, 1, "%")}</td>
+      <td><strong style="color:var(--brand-deep)">${p.src_addr}</strong></td>
+      <td style="font-weight:700">${p.temp_c !== "" ? fmt(p.temp_c, 2, " °C") : "--"}</td>
+      <td style="color:var(--brand-blue);font-weight:700">${p.rh_pct !== "" ? fmt(p.rh_pct, 2, " %") : "--"}</td>
     </tr>
   `).join("");
 
@@ -1512,21 +1951,25 @@ function renderState(data) {
 async function poll() {
   try {
     const r = await fetch("/api/state", { cache: "no-store" });
-    if (r.ok) {
-      const data = await r.json();
-      renderState(data);
-    }
-  } catch (e) {}
+    if (!r.ok) throw Error(r.status);
+    renderState(await r.json());
+  } catch (e) {
+    document.getElementById("liveText").textContent = "Mất kết nối Dashboard";
+    console.error(e);
+  }
 }
 
 async function startSession() {
   const name = document.getElementById("sessionInput").value.trim() || "T3";
-  const m = parseInt(document.getElementById("mInput").value || "50", 10);
-  await fetch("/api/session", {
+  const input = document.getElementById("mInput");
+  if (!input.reportValidity() || !input.value) return;
+  if (!confirm("Bắt đầu phiên " + name + "? Nếu trùng tên, CSV và log cũ sẽ bị ghi đè.")) return;
+  const response = await fetch("/api/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session: name, expected_m: m })
+    body: JSON.stringify({ session: name, expected_m: input.valueAsNumber })
   });
+  if (!response.ok) return alert("Không thể bắt đầu phiên đo.");
   poll();
 }
 
@@ -1586,6 +2029,14 @@ def make_handler(store: DashboardStore):
                     200,
                     content,
                     "text/csv; charset=utf-8",
+                    extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+            elif parsed.path == "/download.log":
+                fname, content = store.read_log_bytes()
+                self._send(
+                    200,
+                    content,
+                    "text/plain; charset=utf-8",
                     extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
                 )
             else:

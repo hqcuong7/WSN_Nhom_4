@@ -1,21 +1,39 @@
 ﻿timestamp,elapsed_s,session,level,node,message
-2026-12-14 01:20:15.592,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
-2026-12-14 01:20:35.903,20.31,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:21:10.793,55.2,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 675277a4 → 9244e24c)
-2026-12-14 01:21:10.794,55.2,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 34.9s)
-2026-12-14 01:21:57.503,101.91,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:22:19.473,123.88,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 9244e24c → 29eb126f)
-2026-12-14 01:22:19.474,123.88,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 22.0s)
-2026-12-14 01:23:06.191,170.6,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:23:15.523,179.93,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 29eb126f → 13c8334f)
-2026-12-14 01:23:15.524,179.93,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 9.3s)
-2026-12-14 01:24:00.347,224.76,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 13c8334f → d604ffdb)
-2026-12-14 01:24:42.801,267.21,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:24:45.303,269.71,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:24:47.305,271.71,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:51:32.701,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=50, NODE_OFFLINE_S=20.0s)"
-2026-12-14 01:53:34.937,122.24,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
-2026-12-14 01:53:35.351,122.65,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=18; thời gian phục hồi/gián đoạn: 0.4s)
-2026-12-14 01:54:15.547,162.85,T3,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run 8b156193 → 7c77a31b)
-2026-12-14 01:54:16.854,164.15,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run d6a38fd7 → 871800a2)
-2026-12-14 01:54:19.591,166.89,T3,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run 31f2f7ca → 47942564)
+2027-01-02 12:28:53.360,0.0,T3,INFO,SYS,"Bắt đầu phiên đo 'T3' (M=20, NODE_OFFLINE_S=20.0s)"
+2027-01-02 12:33:15.315,261.96,T3,WARN,1.1,RSSI yếu: -82 dBm
+2027-01-02 12:35:35.604,402.25,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:35:45.337,411.98,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=49; thời gian phục hồi/gián đoạn: 9.7s)
+2027-01-02 12:37:49.333,535.98,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:37:59.157,545.8,T3,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=57; thời gian phục hồi/gián đoạn: 9.8s)
+2027-01-02 12:38:45.408,592.05,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:38:59.428,606.07,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:39:17.184,623.83,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=70; thời gian phục hồi/gián đoạn: 31.8s)
+2027-01-02 12:39:18.817,625.46,T3,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=65; thời gian phục hồi/gián đoạn: 19.4s)
+2027-01-02 12:41:19.606,746.25,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.5s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:41:25.616,752.26,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:41:38.271,764.91,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=84; thời gian phục hồi/gián đoạn: 12.7s)
+2027-01-02 12:41:38.772,765.42,T3,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=79; thời gian phục hồi/gián đoạn: 19.2s)
+2027-01-02 12:43:49.829,896.47,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:43:55.837,902.48,T3,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:46:46.669,1073.31,T3,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run 7562f3d4 → e159ba28)
+2027-01-02 12:46:46.670,1073.31,T3,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=8; thời gian phục hồi/gián đoạn: 170.8s)
+2027-01-02 12:47:25.017,1111.66,T3,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run 0b66cdcb → 23b70384)
+2027-01-02 12:47:25.018,1111.66,T3,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 215.2s)
+2027-01-02 12:51:01.047,1327.69,T3,WARN,1.1.1,RSSI yếu: -90 dBm
+2027-01-02 12:51:05.062,1331.71,T3,WARN,1.1,RSSI yếu: -87 dBm
+2027-01-02 12:51:31.079,1357.72,T3,WARN,1.1.1,RSSI yếu: -83 dBm
+2027-01-02 12:51:31.377,1358.02,T3,WARN,1.1.2,RSSI yếu: -90 dBm
+2027-01-02 12:52:24.973,1411.62,T3,WARN,1.1,RSSI yếu: -81 dBm
+2027-01-02 12:52:51.044,1437.69,T3,WARN,1.1.1,RSSI yếu: -81 dBm
+2027-01-02 12:52:51.454,1438.1,T3,WARN,1.1.2,RSSI yếu: -85 dBm
+2027-01-02 12:53:11.099,1457.74,T3,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:53:22.113,1468.76,T3,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.5s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:53:31.650,1478.29,T3,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=38; thời gian phục hồi/gián đoạn: 9.5s)
+2027-01-02 12:53:41.367,1488.01,T3,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=39; thời gian phục hồi/gián đoạn: 30.3s)
+2027-01-02 12:53:51.067,1497.71,T3,WARN,1.1.1,RSSI yếu: -85 dBm
+2027-01-02 12:54:11.584,1518.23,T3,WARN,1.1.2,RSSI yếu: -82 dBm
+2027-01-02 12:54:31.121,1537.76,T3,WARN,1.1.1,RSSI yếu: -90 dBm
+2027-01-02 12:54:51.798,1558.44,T3,WARN,1.1.2,RSSI yếu: -82 dBm
+2027-01-02 12:55:53.867,1620.51,T3,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run 23b70384 → d401d748)
+2027-01-02 12:55:57.768,1624.41,T3,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run 1f9ac24b → b4be0de0)
+2027-01-02 12:56:06.858,1633.5,T3,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run e159ba28 → 71d121ef)

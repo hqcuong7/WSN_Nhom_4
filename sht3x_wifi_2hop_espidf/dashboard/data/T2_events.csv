@@ -1,0 +1,27 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2027-01-02 11:55:28.902,0.0,T2,INFO,SYS,"Bắt đầu phiên đo 'T2' (M=24, NODE_OFFLINE_S=20.0s)"
+2027-01-02 11:55:39.051,10.15,T2,WARN,1.1,RSSI yếu: -93 dBm
+2027-01-02 11:56:37.711,68.81,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 11:56:47.614,78.72,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=9; thời gian phục hồi/gián đoạn: 9.9s)
+2027-01-02 11:57:27.781,118.88,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 11:57:47.705,138.81,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=15; thời gian phục hồi/gián đoạn: 19.9s)
+2027-01-02 11:59:47.472,258.58,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:00:27.328,298.43,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=31; thời gian phục hồi/gián đoạn: 39.9s)
+2027-01-02 12:01:17.307,348.41,T2,WARN,1.1,RSSI yếu: -85 dBm
+2027-01-02 12:04:47.341,558.44,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:05:07.399,578.5,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=59; thời gian phục hồi/gián đoạn: 20.1s)
+2027-01-02 12:05:17.420,588.52,T2,WARN,1.1,RSSI yếu: -84 dBm
+2027-01-02 12:06:57.562,688.66,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:06:57.795,688.9,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=70; thời gian phục hồi/gián đoạn: 0.2s)
+2027-01-02 12:07:39.115,730.22,T2,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:07:47.629,738.73,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:08:07.375,758.48,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=77; thời gian phục hồi/gián đoạn: 19.8s)
+2027-01-02 12:08:08.665,759.77,T2,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=7; thời gian phục hồi/gián đoạn: 29.6s)
+2027-01-02 12:08:17.328,768.43,T2,WARN,1.1,RSSI yếu: -89 dBm
+2027-01-02 12:08:37.693,788.8,T2,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:08:38.695,789.8,T2,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 12:08:38.963,790.07,T2,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=10; thời gian phục hồi/gián đoạn: 0.3s)
+2027-01-02 12:08:47.312,798.41,T2,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=81; thời gian phục hồi/gián đoạn: 9.6s)
+2027-01-02 12:09:37.306,848.41,T2,WARN,1.1,RSSI yếu: -85 dBm
+2027-01-02 12:09:55.492,866.59,T2,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run 17176b77 → ceb04bf4)
+2027-01-02 12:10:07.097,878.2,T2,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run 38e2c38e → 4b511959)

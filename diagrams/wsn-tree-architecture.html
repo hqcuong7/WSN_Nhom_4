@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kiến trúc mạng WSN Tree 2-Hop Tổng Quát · EE4552</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #ffffff;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: #ffffff;
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .frame { max-width: 1360px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1120px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="diagram-container">
+      <svg viewBox="0 28 1320 512" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wsn-tree-arch-title wsn-tree-arch-desc">
+        <title id="wsn-tree-arch-title">Kiến trúc mạng WSN Tree 2-hop tổng quát (1.X.Y)</title>
+        <desc id="wsn-tree-arch-desc">Kiến trúc mạng cảm biến không dây dạng cây 2 chặng tổng quát theo địa chỉ logic 1.X.Y (X, Y từ 1 đến 15): Gateway gốc 1 (ESP32, WSN-GW, 192.168.4.1/24) kết nối Web Dashboard qua UDP/UART; tầng 1 gồm các nút Relay AP+STA 1.1, 1.2, ..., 1.X (ESP32-C6 + SHT30, WSN-RELAY-X, 192.168.5.1/24); tầng 2 gồm các nút lá 1.X.1..1.X.Y truyền nhận 2 chiều DATA/STOP và ACK/STOP_ACK.</desc>
+        <defs>
+          <!-- Upward DATA/STOP arrowhead (marker-end) -->
+          <marker id="arrow-up" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <!-- Downward ACK/STOP_ACK arrowhead (marker-start, reversed) -->
+          <marker id="arrow-down" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">
+            <polygon points="8 0, 0 3, 8 6" fill="#4f5d75"/>
+          </marker>
+          <!-- Dashed generalized branch upward/downward markers -->
+          <marker id="arrow-up-soft" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="rgba(191,69,32,0.75)"/>
+          </marker>
+          <marker id="arrow-down-soft" markerWidth="8" markerHeight="6" refX="1" refY="3" orient="auto">
+            <polygon points="8 0, 0 3, 8 6" fill="rgba(79,93,117,0.75)"/>
+          </marker>
+          <!-- Blue Dashboard arrow -->
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Pure white canvas -->
+        <rect x="0" y="28" width="1320" height="512" fill="#ffffff"/>
+
+        <!-- Tier eyebrows (left margin) -->
+        <text x="24" y="80" fill="#4f5d75" font-size="8.5" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">TIER 0 · ROOT</text>
+        <text x="24" y="95" fill="#5a6580" font-size="8.5" font-family="'Geist Mono', monospace">192.168.4.0/24</text>
+        <text x="24" y="109" fill="#7c879c" font-size="8" font-family="'Geist Mono', monospace">ID: 1 (0x00)</text>
+
+        <text x="24" y="272" fill="#4f5d75" font-size="8.5" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">TIER 1 · RELAYS</text>
+        <text x="24" y="287" fill="#5a6580" font-size="8.5" font-family="'Geist Mono', monospace">AP + STA</text>
+        <text x="24" y="301" fill="#7c879c" font-size="8" font-family="'Geist Mono', monospace">1.X (X = 1..15)</text>
+
+        <text x="24" y="460" fill="#4f5d75" font-size="8.5" font-weight="600" font-family="'Geist Mono', monospace" letter-spacing="0.14em">TIER 2 · LEAVES</text>
+        <text x="24" y="475" fill="#5a6580" font-size="8.5" font-family="'Geist Mono', monospace">192.168.5.0/24</text>
+        <text x="24" y="489" fill="#7c879c" font-size="8" font-family="'Geist Mono', monospace">1.X.Y (Y = 1..15)</text>
+
+        <!-- ================================================================
+             CONNECTORS (drawn behind boxes, strictly orthogonal, bidirectional)
+             ================================================================ -->
+
+        <!-- Tier 2 <-> Tier 1: Branch 1.1 -->
+        <path d="M 245 430 L 245 390 Q 245 382 253 382 L 289 382 Q 297 382 297 374 L 297 332"
+              fill="none" stroke="#bf4520" stroke-width="1.35" marker-start="url(#arrow-down)" marker-end="url(#arrow-up)"/>
+        <path d="M 429 430 L 429 390 Q 429 382 421 382 L 385 382 Q 377 382 377 374 L 377 332"
+              fill="none" stroke="rgba(191,69,32,0.75)" stroke-width="1.3" stroke-dasharray="4,3" marker-start="url(#arrow-down-soft)" marker-end="url(#arrow-up-soft)"/>
+
+        <!-- Tier 2 <-> Tier 1: Branch 1.2 -->
+        <path d="M 619 430 L 619 390 Q 619 382 627 382 L 663 382 Q 671 382 671 374 L 671 332"
+              fill="none" stroke="#bf4520" stroke-width="1.35" marker-start="url(#arrow-down)" marker-end="url(#arrow-up)"/>
+        <path d="M 803 430 L 803 390 Q 803 382 795 382 L 759 382 Q 751 382 751 374 L 751 332"
+              fill="none" stroke="rgba(191,69,32,0.75)" stroke-width="1.3" stroke-dasharray="4,3" marker-start="url(#arrow-down-soft)" marker-end="url(#arrow-up-soft)"/>
+
+        <!-- Tier 2 <-> Tier 1: Branch 1.X (generalized) -->
+        <path d="M 1035 430 L 1035 390 Q 1035 382 1043 382 L 1079 382 Q 1087 382 1087 374 L 1087 332"
+              fill="none" stroke="rgba(191,69,32,0.75)" stroke-width="1.3" stroke-dasharray="4,3" marker-start="url(#arrow-down-soft)" marker-end="url(#arrow-up-soft)"/>
+        <path d="M 1219 430 L 1219 390 Q 1219 382 1211 382 L 1175 382 Q 1167 382 1167 374 L 1167 332"
+              fill="none" stroke="rgba(191,69,32,0.75)" stroke-width="1.3" stroke-dasharray="4,3" marker-start="url(#arrow-down-soft)" marker-end="url(#arrow-up-soft)"/>
+
+        <!-- Tier 1 <-> Tier 0: Relays <-> Gateway 1 -->
+        <!-- Relay 1.1 (cx=337) <-> GW (x=645) -->
+        <path d="M 337 238 L 337 194 Q 337 186 345 186 L 637 186 Q 645 186 645 178 L 645 136"
+              fill="none" stroke="#bf4520" stroke-width="1.5" marker-start="url(#arrow-down)" marker-end="url(#arrow-up)"/>
+        <!-- Relay 1.2 (cx=711) <-> GW (x=711) -->
+        <line x1="711" y1="238" x2="711" y2="136"
+              stroke="#bf4520" stroke-width="1.5" marker-start="url(#arrow-down)" marker-end="url(#arrow-up)"/>
+        <!-- Relay 1.X (cx=1127) <-> GW (x=777) -->
+        <path d="M 1127 238 L 1127 194 Q 1127 186 1119 186 L 785 186 Q 777 186 777 178 L 777 136"
+              fill="none" stroke="rgba(191,69,32,0.75)" stroke-width="1.45" stroke-dasharray="5,3" marker-start="url(#arrow-down-soft)" marker-end="url(#arrow-up-soft)"/>
+
+        <!-- Tier 0: GW (x=843) -> Web Dashboard (x=1004) -->
+        <line x1="843" y1="91" x2="1002" y2="91" stroke="#2e5aa8" stroke-width="1.4" marker-end="url(#arrow-link)"/>
+
+        <!-- ================================================================
+             ARROW / PROTOCOL FLOW LABELS (white masks, zero overlaps)
+             ================================================================ -->
+        <!-- GW -> Dashboard -->
+        <rect x="880" y="68" width="86" height="16" rx="2" fill="#ffffff"/>
+        <text x="923" y="79" fill="#2e5aa8" font-size="8.5" font-family="'Geist Mono', monospace" letter-spacing="0.06em" text-anchor="middle">UDP + UART</text>
+
+        <!-- Tier 0 <-> Tier 1 labels -->
+        <rect x="378" y="159" width="224" height="16" rx="2" fill="#ffffff"/>
+        <text x="490" y="170" fill="#bf4520" font-size="8.5" font-family="'Geist Mono', monospace" letter-spacing="0.04em" text-anchor="middle">DATA / STOP ↑  ·  <tspan fill="#4f5d75">ACK / STOP_ACK ↓</tspan></text>
+
+        <rect x="862" y="159" width="166" height="16" rx="2" fill="#ffffff"/>
+        <text x="945" y="170" fill="#bf4520" font-size="8.5" font-family="'Geist Mono', monospace" letter-spacing="0.05em" text-anchor="middle">HOP 2 · 192.168.4.x</text>
+
+        <!-- Tier 1 <-> Tier 2 labels -->
+        <rect x="448" y="373" width="152" height="16" rx="2" fill="#ffffff"/>
+        <text x="524" y="384" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.03em" text-anchor="middle">DATA / STOP ↑ · <tspan fill="#4f5d75">ACK ↓</tspan></text>
+
+        <rect x="844" y="373" width="150" height="16" rx="2" fill="#ffffff"/>
+        <text x="919" y="384" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.05em" text-anchor="middle">HOP 1 · 192.168.5.x</text>
+
+        <!-- ================================================================
+             ELLIPSIS SEPARATORS (showing scalable 15x15 tree)
+             ================================================================ -->
+        <!-- Between Relay 1.2 and Relay 1.X -->
+        <circle cx="901" cy="282" r="2.6" fill="#bf4520" opacity="0.65"/>
+        <circle cx="919" cy="282" r="2.6" fill="#bf4520" opacity="0.65"/>
+        <circle cx="937" cy="282" r="2.6" fill="#bf4520" opacity="0.65"/>
+        <text x="919" y="302" fill="#7c879c" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">X = 1..15</text>
+
+        <!-- Between Leaf 1.1.1 and 1.1.Y -->
+        <circle cx="329" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="337" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="345" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+
+        <!-- Between Leaf 1.2.1 and 1.2.Y -->
+        <circle cx="703" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="711" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="719" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+
+        <!-- Between Branch 1.2 leaves and Branch 1.X leaves -->
+        <circle cx="905" cy="474" r="2.4" fill="#4f5d75" opacity="0.55"/>
+        <circle cx="919" cy="474" r="2.4" fill="#4f5d75" opacity="0.55"/>
+        <circle cx="933" cy="474" r="2.4" fill="#4f5d75" opacity="0.55"/>
+
+        <!-- Between Leaf 1.X.1 and 1.X.Y -->
+        <circle cx="1119" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="1127" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+        <circle cx="1135" cy="474" r="2" fill="#4f5d75" opacity="0.6"/>
+
+        <!-- ================================================================
+             TIER 0 NODES: GATEWAY + WEB DASHBOARD
+             ================================================================ -->
+        <!-- Gateway · ID 1 (Root) -->
+        <rect x="579" y="48" width="264" height="86" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.3"/>
+        <rect x="588" y="56" width="66" height="13" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="621" y="65.5" fill="#2d3142" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GW · 0x00</text>
+        <text x="711" y="88" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Gateway · ID 1 (Root)</text>
+        <text x="711" y="105" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32 · SoftAP (WSN-GW)</text>
+        <text x="711" y="120" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.4.1/24 · WPA2-PSK</text>
+
+        <!-- Web Dashboard (PC · UI) -->
+        <rect x="1004" y="48" width="246" height="86" rx="6" fill="#ffffff" stroke="#2e5aa8" stroke-width="1.1"/>
+        <rect x="1013" y="56" width="54" height="13" rx="2" fill="transparent" stroke="rgba(46,90,168,0.45)" stroke-width="0.8"/>
+        <text x="1040" y="65.5" fill="#2e5aa8" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PC · UI</text>
+        <text x="1127" y="88" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Web Dashboard</text>
+        <text x="1127" y="105" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Python · UDP Mirror + UART</text>
+        <text x="1127" y="120" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Charts · Offline Alert · CSV</text>
+
+        <!-- ================================================================
+             TIER 1 NODES: RELAYS (1.1, 1.2, ..., 1.X)
+             ================================================================ -->
+        <!-- Relay 1.1 (0x10) -->
+        <rect x="214" y="240" width="246" height="90" rx="6" fill="#ffffff"/>
+        <rect x="214" y="240" width="246" height="90" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="223" y="248" width="76" height="13" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="261" y="257.5" fill="#bf4520" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RELAY · 0x10</text>
+        <text x="337" y="279" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Relay · ID 1.1</text>
+        <text x="337" y="295" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30 · AP+STA</text>
+        <text x="337" y="309" fill="#bf4520" font-size="8.8" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-GW · AP: WSN-RELAY-1</text>
+        <text x="337" y="322" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.1/24 · Fwd 1.1.Y</text>
+
+        <!-- Relay 1.2 (0x20) -->
+        <rect x="588" y="240" width="246" height="90" rx="6" fill="#ffffff"/>
+        <rect x="588" y="240" width="246" height="90" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="597" y="248" width="76" height="13" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="635" y="257.5" fill="#bf4520" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RELAY · 0x20</text>
+        <text x="711" y="279" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Relay · ID 1.2</text>
+        <text x="711" y="295" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30 · AP+STA</text>
+        <text x="711" y="309" fill="#bf4520" font-size="8.8" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-GW · AP: WSN-RELAY-2</text>
+        <text x="711" y="322" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.1/24 · Fwd 1.2.Y</text>
+
+        <!-- Relay 1.X (0xX0) — generalized dashed border -->
+        <rect x="1004" y="240" width="246" height="90" rx="6" fill="#ffffff"/>
+        <rect x="1004" y="240" width="246" height="90" rx="6" fill="rgba(191,69,32,0.05)" stroke="#bf4520" stroke-width="1.15" stroke-dasharray="5,3"/>
+        <rect x="1013" y="248" width="76" height="13" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="1051" y="257.5" fill="#bf4520" font-size="7.5" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RELAY · 0xX0</text>
+        <text x="1127" y="279" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Relay · ID 1.X</text>
+        <text x="1127" y="295" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30 · AP+STA</text>
+        <text x="1127" y="309" fill="#bf4520" font-size="8.8" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-GW · AP: WSN-RELAY-X</text>
+        <text x="1127" y="322" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.1/24 · Fwd 1.X.Y</text>
+
+        <!-- ================================================================
+             TIER 2 NODES: SENSOR LEAVES (1.1.1..1.1.Y, 1.2.1..1.2.Y, 1.X.1..1.X.Y)
+             ================================================================ -->
+        <!-- Leaf 1.1.1 -->
+        <rect x="172" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="172" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.95"/>
+        <rect x="180" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="212" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0x11</text>
+        <text x="245" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.1.1</text>
+        <text x="245" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="245" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-1</text>
+        <text x="245" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+
+        <!-- Leaf 1.1.Y -->
+        <rect x="356" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="356" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.95" stroke-dasharray="4,3"/>
+        <rect x="364" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="396" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0x1Y</text>
+        <text x="429" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.1.Y</text>
+        <text x="429" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="429" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-1</text>
+        <text x="429" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+
+        <!-- Leaf 1.2.1 -->
+        <rect x="546" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="546" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.95"/>
+        <rect x="554" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="586" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0x21</text>
+        <text x="619" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.2.1</text>
+        <text x="619" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="619" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-2</text>
+        <text x="619" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+
+        <!-- Leaf 1.2.Y -->
+        <rect x="730" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="730" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.95" stroke-dasharray="4,3"/>
+        <rect x="738" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="770" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0x2Y</text>
+        <text x="803" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.2.Y</text>
+        <text x="803" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="803" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-2</text>
+        <text x="803" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+
+        <!-- Leaf 1.X.1 -->
+        <rect x="962" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="962" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.95" stroke-dasharray="4,3"/>
+        <rect x="970" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="1002" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0xX1</text>
+        <text x="1035" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.X.1</text>
+        <text x="1035" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="1035" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-X</text>
+        <text x="1035" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+
+        <!-- Leaf 1.X.Y -->
+        <rect x="1146" y="432" width="146" height="84" rx="6" fill="#ffffff"/>
+        <rect x="1146" y="432" width="146" height="84" rx="6" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.95" stroke-dasharray="4,3"/>
+        <rect x="1154" y="440" width="64" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="1186" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.07em">LEAF · 0xXY</text>
+        <text x="1219" y="470" fill="#2d3142" font-size="11.5" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Sensor · 1.X.Y</text>
+        <text x="1219" y="485" fill="#4f5d75" font-size="8.4" font-family="'Geist Mono', monospace" text-anchor="middle">ESP32-C6 + SHT30</text>
+        <text x="1219" y="498" fill="#5a6580" font-size="8.2" font-family="'Geist Mono', monospace" text-anchor="middle">STA: WSN-RELAY-X</text>
+        <text x="1219" y="510" fill="#7c879c" font-size="7.8" font-family="'Geist Mono', monospace" text-anchor="middle">192.168.5.x</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

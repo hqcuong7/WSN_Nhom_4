@@ -15,6 +15,15 @@ config WSN_SAMPLE_PERIOD_MS
     help
         Interval between local sensor reads on the relay node.
 
+config WSN_TEST_TX_COUNT
+    int "Total self TX packets M (0 = continuous, >0 = stop self-TX after M packets)"
+    range 0 10000
+    default 100
+    help
+        Number of local sensor packets M sent by Relay itself (default 100).
+        After M packets, Relay sends STOP for its own sensor stream while
+        continuing to forward child Leaf packets normally.
+
 config WSN_MAX_RETRIES
     int "Maximum retries for relay self-packets"
     range 0 5

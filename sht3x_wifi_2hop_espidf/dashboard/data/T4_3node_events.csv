@@ -1,0 +1,55 @@
+﻿timestamp,elapsed_s,session,level,node,message
+2027-01-02 13:01:54.156,0.01,T4_3node,INFO,SYS,"Bắt đầu phiên đo 'T4_3node' (M=100, NODE_OFFLINE_S=20.0s)"
+2027-01-02 13:02:00.182,6.03,T4_3node,WARN,1.1.2,RSSI yếu: -89 dBm
+2027-01-02 13:02:01.889,7.74,T4_3node,WARN,1.1,RSSI yếu: -84 dBm
+2027-01-02 13:02:04.199,10.05,T4_3node,WARN,1.1.1,RSSI yếu: -91 dBm
+2027-01-02 13:03:42.007,107.86,T4_3node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:03:52.021,117.87,T4_3node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=48; thời gian phục hồi/gián đoạn: 10.0s)
+2027-01-02 13:04:04.535,130.38,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:04:04.604,130.45,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=50; thời gian phục hồi/gián đoạn: 0.1s)
+2027-01-02 13:04:34.571,160.42,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:04:44.604,170.45,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=54; thời gian phục hồi/gián đoạn: 10.0s)
+2027-01-02 13:05:10.616,196.47,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:05:32.143,217.99,T4_3node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:05:34.647,220.5,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:07:03.580,309.43,T4_3node,INFO,1.1,Nút 1.1 khởi động lượt đo mới (run 71d121ef → 58c53d0a)
+2027-01-02 13:07:03.581,309.43,T4_3node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=4; thời gian phục hồi/gián đoạn: 91.4s)
+2027-01-02 13:07:05.965,311.81,T4_3node,INFO,1.1.2,Nút 1.1.2 khởi động lượt đo mới (run d401d748 → f97a99fd)
+2027-01-02 13:07:05.966,311.82,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=4; thời gian phục hồi/gián đoạn: 115.3s)
+2027-01-02 13:07:07.151,313.0,T4_3node,INFO,1.1.1,Nút 1.1.1 khởi động lượt đo mới (run b4be0de0 → 213b9c4e)
+2027-01-02 13:07:07.152,313.0,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=1; thời gian phục hồi/gián đoạn: 92.5s)
+2027-01-02 13:07:33.541,339.39,T4_3node,WARN,1.1,RSSI yếu: -81 dBm
+2027-01-02 13:08:26.360,392.21,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:08:45.962,411.81,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=14; thời gian phục hồi/gián đoạn: 19.6s)
+2027-01-02 13:09:26.439,452.29,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:09:36.272,462.12,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=19; thời gian phục hồi/gián đoạn: 9.8s)
+2027-01-02 13:10:36.028,521.88,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:10:36.338,522.19,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=25; thời gian phục hồi/gián đoạn: 0.3s)
+2027-01-02 13:11:03.562,549.41,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:11:06.568,552.42,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:11:14.596,560.45,T4_3node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:11:23.893,569.74,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=27; thời gian phục hồi/gián đoạn: 20.3s)
+2027-01-02 13:11:23.897,569.75,T4_3node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=30; thời gian phục hồi/gián đoạn: 9.3s)
+2027-01-02 13:11:26.204,572.05,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=30; thời gian phục hồi/gián đoạn: 19.6s)
+2027-01-02 13:12:06.158,612.01,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:12:06.264,612.11,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=34; thời gian phục hồi/gián đoạn: 0.1s)
+2027-01-02 13:13:23.853,689.7,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:13:34.869,700.72,T4_3node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:13:36.372,702.22,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:13:43.568,709.42,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=41; thời gian phục hồi/gián đoạn: 19.7s)
+2027-01-02 13:13:43.570,709.42,T4_3node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=44; thời gian phục hồi/gián đoạn: 8.7s)
+2027-01-02 13:13:45.962,711.81,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=44; thời gian phục hồi/gián đoạn: 9.6s)
+2027-01-02 13:15:14.006,799.86,T4_3node,OFFLINE,1.1,CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:15:14.011,799.86,T4_3node,OFFLINE,1.1.1,CẢNH BÁO ĐỎ: Nút 1.1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:15:16.515,802.36,T4_3node,OFFLINE,1.1.2,CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+2027-01-02 13:15:17.160,803.01,T4_3node,RECOVERY,1.1,Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=53; thời gian phục hồi/gián đoạn: 3.1s)
+2027-01-02 13:15:23.475,809.32,T4_3node,RECOVERY,1.1.1,Nút 1.1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=51; thời gian phục hồi/gián đoạn: 9.5s)
+2027-01-02 13:15:25.966,811.82,T4_3node,RECOVERY,1.1.2,Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=54; thời gian phục hồi/gián đoạn: 9.4s)
+2027-01-02 13:20:03.533,1089.38,T4_3node,WARN,1.1,RSSI yếu: -81 dBm
+2027-01-02 13:21:03.553,1149.4,T4_3node,WARN,1.1,RSSI yếu: -81 dBm
+2027-01-02 13:21:33.529,1179.38,T4_3node,WARN,1.1,RSSI yếu: -90 dBm
+2027-01-02 13:21:53.545,1199.39,T4_3node,WARN,1.1,RSSI yếu: -81 dBm
+2027-01-02 13:22:13.529,1219.38,T4_3node,WARN,1.1,RSSI yếu: -83 dBm
+2027-01-02 13:23:03.654,1269.5,T4_3node,SUMMARY,1.1,"GW_SUMMARY 1.1: M=100, RX=92, PDR=92.0%, PLR=8.0%, ACK_OK=79, RTT(min/avg/max)=3.375/29.694/327.24ms, RSSI_avg=-80dBm"
+2027-01-02 13:23:06.144,1271.99,T4_3node,SUMMARY,1.1.2,"GW_SUMMARY 1.1.2: M=100, RX=80, PDR=80.0%, PLR=20.0%, ACK_OK=61, RTT(min/avg/max)=9.481/61.757/806.431ms, RSSI_avg=-86dBm"
+2027-01-02 13:23:33.575,1299.42,T4_3node,SUMMARY,1.1.1,"GW_SUMMARY 1.1.1: M=100, RX=92, PDR=92.0%, PLR=8.0%, ACK_OK=79, RTT(min/avg/max)=8.888/31.849/418.795ms, RSSI_avg=-90dBm"

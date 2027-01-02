@@ -19,6 +19,7 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "sht3x.h"
+#include "wsn_led.h"
 
 #define SAMPLE_PERIOD_MS CONFIG_WSN_SAMPLE_PERIOD_MS
 #define TEST_TX_COUNT    ((uint32_t)CONFIG_WSN_TEST_TX_COUNT)
@@ -92,7 +93,7 @@ static void start_wifi_station(void)
              wsn_format_addr(NODE_ID, id_str), (unsigned)NODE_ID, WSN_WIFI_SSID, TEST_TX_COUNT);
 }
 
-static void send_sample_1hop(const struct sockaddr_in *gateway,
+static bool send_sample_1hop(const struct sockaddr_in *gateway,
                              const uint8_t sample[WSN_SAMPLE_SIZE],
                              uint32_t run, uint32_t seq,
                              tx_stats_t *stats)
@@ -128,7 +129,7 @@ static void send_sample_1hop(const struct sockaddr_in *gateway,
             ESP_LOGW(TAG, "T2 TX_FAIL src=%u run=%08" PRIx32 " seq=%" PRIu32
                      " attempt=%d step=socket errno=%d",
                      (unsigned)NODE_ID, run, seq, attempt, errno);
-            return;
+            return false;
         }
 
         const struct timeval timeout = {
@@ -141,7 +142,7 @@ static void send_sample_1hop(const struct sockaddr_in *gateway,
                      " attempt=%d step=setup errno=%d",
                      (unsigned)NODE_ID, run, seq, attempt, errno);
             close(fd);
-            return;
+            return false;
         }
 
         const int64_t sent_us = esp_timer_get_time();
@@ -186,7 +187,7 @@ static void send_sample_1hop(const struct sockaddr_in *gateway,
                      " attempt=%d rtt_us=%" PRIu32,
                      id_str, (unsigned)ack[WSN_OFF_HOP_COUNT],
                      run, seq, attempt, rtt_us);
-            return;
+            return true;
         }
 
         if (n < 0 && (recv_error == EAGAIN || recv_error == EWOULDBLOCK ||
@@ -199,6 +200,7 @@ static void send_sample_1hop(const struct sockaddr_in *gateway,
                      (unsigned)NODE_ID, run, seq, attempt, (int)n, recv_error);
         }
     }
+    return false;
 }
 
 static void send_stop_and_summarize(const struct sockaddr_in *gateway,
@@ -272,6 +274,7 @@ void app_main(void)
         nvs_error = nvs_flash_init();
     }
     ESP_ERROR_CHECK(nvs_error);
+    wsn_led_init();
     start_wifi_station();
 
     const i2c_master_bus_config_t bus_config = {
@@ -327,11 +330,17 @@ void app_main(void)
             pdMS_TO_TICKS(WIFI_WAIT_MS));
 
         if (state & WIFI_READY_BIT) {
-            send_sample_1hop(&destination, sample, run, seq, &stats);
+            const bool ack_ok = send_sample_1hop(&destination, sample, run, seq, &stats);
+            if (ack_ok) {
+                wsn_led_blink(0, 32, 0, 120); /* Xanh lá: gửi & nhận ACK OK */
+            } else {
+                wsn_led_blink(32, 0, 0, 120); /* Đỏ: mất ACK / lỗi gửi */
+            }
         } else {
             stats.tx_total++;
             ESP_LOGW(TAG, "T2 SKIP src=%u run=%08" PRIx32 " seq=%" PRIu32
                      " reason=no_wifi", (unsigned)NODE_ID, run, seq);
+            wsn_led_blink(32, 0, 0, 120);     /* Đỏ: chưa kết nối Wi-Fi GW */
         }
 
         if (TEST_TX_COUNT > 0) {

@@ -1,0 +1,109 @@
+# WSN 2-Hop Session Log | session=T2 | M=24 | NODE_OFFLINE_S=20.0s
+[2027-01-02 11:55:28.902] (+   0.00s) [INFO] [SYS] Bắt đầu phiên đo 'T2' (M=24, NODE_OFFLINE_S=20.0s)
+[2027-01-02 11:55:39.051] (+  10.15s) [WARN] [1.1] RSSI yếu: -93 dBm
+[2027-01-02 11:55:39.051] (+  10.15s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=2 | T=18.8C RH=56.25% RSSI=-93dBm RTT=NA | RX=1/1 PDR=100.0%
+[2027-01-02 11:55:47.469] (+  18.57s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=3 | T=18.83C RH=56.09% RSSI=-92dBm RTT=NA | RX=2/2 PDR=100.0%
+[2027-01-02 11:55:57.682] (+  28.79s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=4 | T=18.82C RH=56.17% RSSI=-94dBm RTT=NA | RX=3/3 PDR=100.0%
+[2027-01-02 11:56:07.364] (+  38.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=5 | T=18.79C RH=55.58% RSSI=-93dBm RTT=NA | RX=4/4 PDR=100.0%
+[2027-01-02 11:56:17.404] (+  48.51s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=6 | T=18.78C RH=55.35% RSSI=-92dBm RTT=NA | RX=5/5 PDR=100.0%
+[2027-01-02 11:56:37.711] (+  68.81s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:56:47.614] (+  78.72s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=9; thời gian phục hồi/gián đoạn: 9.9s)
+[2027-01-02 11:56:47.614] (+  78.72s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=9 | T=18.71C RH=55.35% RSSI=-93dBm RTT=NA | RX=6/8 PDR=75.0%
+[2027-01-02 11:56:57.364] (+  88.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=10 | T=18.68C RH=54.92% RSSI=-92dBm RTT=103.783ms | RX=7/9 PDR=77.78%
+[2027-01-02 11:57:07.446] (+  98.55s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=11 | T=18.64C RH=54.69% RSSI=-94dBm RTT=103.783ms | RX=8/10 PDR=80.0%
+[2027-01-02 11:57:27.781] (+ 118.88s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 11:57:47.705] (+ 138.81s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=15; thời gian phục hồi/gián đoạn: 19.9s)
+[2027-01-02 11:57:47.705] (+ 138.81s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=15 | T=18.56C RH=54.88% RSSI=-92dBm RTT=103.783ms | RX=9/14 PDR=64.29%
+[2027-01-02 11:57:57.328] (+ 148.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=16 | T=18.64C RH=54.76% RSSI=-89dBm RTT=103.783ms | RX=10/15 PDR=66.67%
+[2027-01-02 11:58:07.396] (+ 158.50s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=17 | T=18.69C RH=54.65% RSSI=-90dBm RTT=320.778ms | RX=11/16 PDR=68.75%
+[2027-01-02 11:58:17.422] (+ 168.52s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=18 | T=18.83C RH=54.98% RSSI=-95dBm RTT=320.778ms | RX=12/17 PDR=70.59%
+[2027-01-02 11:58:27.371] (+ 178.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=19 | T=18.93C RH=54.69% RSSI=-91dBm RTT=320.778ms | RX=13/18 PDR=72.22%
+[2027-01-02 11:58:37.384] (+ 188.49s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=20 | T=18.99C RH=54.6% RSSI=-91dBm RTT=370.054ms | RX=14/19 PDR=73.68%
+[2027-01-02 11:58:47.385] (+ 198.49s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=21 | T=19.11C RH=55.29% RSSI=-91dBm RTT=370.054ms | RX=15/20 PDR=75.0%
+[2027-01-02 11:58:57.367] (+ 208.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=22 | T=19.24C RH=54.68% RSSI=-92dBm RTT=370.054ms | RX=16/21 PDR=76.19%
+[2027-01-02 11:59:07.373] (+ 218.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=23 | T=19.28C RH=53.7% RSSI=-92dBm RTT=370.054ms | RX=17/22 PDR=77.27%
+[2027-01-02 11:59:17.359] (+ 228.46s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=24 | T=19.31C RH=53.36% RSSI=-92dBm RTT=370.054ms | RX=18/23 PDR=78.26%
+[2027-01-02 11:59:27.378] (+ 238.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=25 | T=19.38C RH=53.54% RSSI=-94dBm RTT=370.054ms | RX=19/24 PDR=79.17%
+[2027-01-02 11:59:47.472] (+ 258.58s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.1s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:00:27.328] (+ 298.43s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=31; thời gian phục hồi/gián đoạn: 39.9s)
+[2027-01-02 12:00:27.328] (+ 298.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=31 | T=19.14C RH=53.58% RSSI=-75dBm RTT=370.054ms | RX=20/30 PDR=66.67%
+[2027-01-02 12:00:37.314] (+ 308.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=32 | T=19.0C RH=53.67% RSSI=-68dBm RTT=35.965ms | RX=21/31 PDR=67.74%
+[2027-01-02 12:00:47.327] (+ 318.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=33 | T=19.06C RH=54.18% RSSI=-74dBm RTT=20.424ms | RX=22/32 PDR=68.75%
+[2027-01-02 12:00:57.322] (+ 328.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=34 | T=19.09C RH=54.06% RSSI=-76dBm RTT=5.68ms | RX=23/33 PDR=69.7%
+[2027-01-02 12:01:07.404] (+ 338.51s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=35 | T=19.09C RH=53.97% RSSI=-68dBm RTT=29.305ms | RX=24/34 PDR=70.59%
+[2027-01-02 12:01:17.307] (+ 348.41s) [WARN] [1.1] RSSI yếu: -85 dBm
+[2027-01-02 12:01:17.307] (+ 348.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=36 | T=19.11C RH=53.89% RSSI=-85dBm RTT=7.61ms | RX=25/35 PDR=71.43%
+[2027-01-02 12:01:27.366] (+ 358.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=37 | T=19.1C RH=53.85% RSSI=-70dBm RTT=21.121ms | RX=26/36 PDR=72.22%
+[2027-01-02 12:01:37.313] (+ 368.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=38 | T=19.09C RH=53.97% RSSI=-77dBm RTT=20.969ms | RX=27/37 PDR=72.97%
+[2027-01-02 12:01:47.332] (+ 378.44s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=39 | T=19.13C RH=54.1% RSSI=-70dBm RTT=9.363ms | RX=28/38 PDR=73.68%
+[2027-01-02 12:01:57.373] (+ 388.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=40 | T=19.14C RH=54.15% RSSI=-76dBm RTT=6.971ms | RX=29/39 PDR=74.36%
+[2027-01-02 12:02:07.378] (+ 398.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=41 | T=19.19C RH=54.08% RSSI=-74dBm RTT=13.714ms | RX=30/40 PDR=75.0%
+[2027-01-02 12:02:17.335] (+ 408.44s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=42 | T=19.2C RH=53.99% RSSI=-61dBm RTT=14.028ms | RX=31/41 PDR=75.61%
+[2027-01-02 12:02:27.313] (+ 418.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=43 | T=19.14C RH=54.06% RSSI=-60dBm RTT=6.285ms | RX=32/42 PDR=76.19%
+[2027-01-02 12:02:37.309] (+ 428.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=44 | T=19.17C RH=54.0% RSSI=-59dBm RTT=17.032ms | RX=33/43 PDR=76.74%
+[2027-01-02 12:02:47.300] (+ 438.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=45 | T=19.14C RH=54.01% RSSI=-66dBm RTT=4.253ms | RX=34/44 PDR=77.27%
+[2027-01-02 12:02:57.384] (+ 448.49s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=46 | T=19.11C RH=54.03% RSSI=-73dBm RTT=4.934ms | RX=35/45 PDR=77.78%
+[2027-01-02 12:03:07.306] (+ 458.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=47 | T=18.98C RH=53.95% RSSI=-71dBm RTT=6.043ms | RX=36/46 PDR=78.26%
+[2027-01-02 12:03:17.306] (+ 468.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=48 | T=18.82C RH=54.14% RSSI=-52dBm RTT=3.588ms | RX=37/47 PDR=78.72%
+[2027-01-02 12:03:27.377] (+ 478.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=49 | T=18.72C RH=54.4% RSSI=-60dBm RTT=3.655ms | RX=38/48 PDR=79.17%
+[2027-01-02 12:03:37.313] (+ 488.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=50 | T=18.59C RH=54.68% RSSI=-57dBm RTT=5.064ms | RX=39/49 PDR=79.59%
+[2027-01-02 12:03:47.299] (+ 498.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=51 | T=18.58C RH=54.89% RSSI=-51dBm RTT=3.947ms | RX=40/50 PDR=80.0%
+[2027-01-02 12:03:57.298] (+ 508.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=52 | T=18.5C RH=54.84% RSSI=-50dBm RTT=4.502ms | RX=41/51 PDR=80.39%
+[2027-01-02 12:04:07.302] (+ 518.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=53 | T=18.45C RH=54.88% RSSI=-56dBm RTT=3.79ms | RX=42/52 PDR=80.77%
+[2027-01-02 12:04:17.302] (+ 528.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=54 | T=18.41C RH=55.03% RSSI=-61dBm RTT=5.48ms | RX=43/53 PDR=81.13%
+[2027-01-02 12:04:27.304] (+ 538.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=55 | T=18.4C RH=55.17% RSSI=-66dBm RTT=7.671ms | RX=44/54 PDR=81.48%
+[2027-01-02 12:04:47.341] (+ 558.44s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:05:07.399] (+ 578.50s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=59; thời gian phục hồi/gián đoạn: 20.1s)
+[2027-01-02 12:05:07.399] (+ 578.50s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=59 | T=18.47C RH=55.14% RSSI=-80dBm RTT=3.813ms | RX=45/58 PDR=77.59%
+[2027-01-02 12:05:17.420] (+ 588.52s) [WARN] [1.1] RSSI yếu: -84 dBm
+[2027-01-02 12:05:17.420] (+ 588.52s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=60 | T=18.44C RH=55.09% RSSI=-84dBm RTT=103.731ms | RX=46/59 PDR=77.97%
+[2027-01-02 12:05:27.330] (+ 598.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=61 | T=18.45C RH=55.14% RSSI=-95dBm RTT=7.252ms | RX=47/60 PDR=78.33%
+[2027-01-02 12:05:37.368] (+ 608.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=62 | T=18.55C RH=55.2% RSSI=-88dBm RTT=11.524ms | RX=48/61 PDR=78.69%
+[2027-01-02 12:05:47.399] (+ 618.50s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=63 | T=18.68C RH=55.0% RSSI=-90dBm RTT=15.471ms | RX=49/62 PDR=79.03%
+[2027-01-02 12:05:57.300] (+ 628.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=64 | T=18.83C RH=54.83% RSSI=-85dBm RTT=97.501ms | RX=50/63 PDR=79.37%
+[2027-01-02 12:06:07.299] (+ 638.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=65 | T=18.9C RH=54.53% RSSI=-86dBm RTT=12.8ms | RX=51/64 PDR=79.69%
+[2027-01-02 12:06:17.402] (+ 648.50s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=66 | T=18.99C RH=54.39% RSSI=-89dBm RTT=23.375ms | RX=52/65 PDR=80.0%
+[2027-01-02 12:06:27.362] (+ 658.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=67 | T=19.02C RH=54.32% RSSI=-89dBm RTT=21.522ms | RX=53/66 PDR=80.3%
+[2027-01-02 12:06:37.373] (+ 668.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=68 | T=19.06C RH=54.29% RSSI=-90dBm RTT=9.341ms | RX=54/67 PDR=80.6%
+[2027-01-02 12:06:57.562] (+ 688.66s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.2s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:06:57.795] (+ 688.90s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=70; thời gian phục hồi/gián đoạn: 0.2s)
+[2027-01-02 12:06:57.795] (+ 688.90s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=70 | T=19.13C RH=54.17% RSSI=-93dBm RTT=50.492ms | RX=55/69 PDR=79.71%
+[2027-01-02 12:07:07.315] (+ 698.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=71 | T=19.23C RH=54.1% RSSI=-91dBm RTT=50.492ms | RX=56/70 PDR=80.0%
+[2027-01-02 12:07:09.035] (+ 700.14s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=1 | T=19.26C RH=54.37% RSSI=-68dBm RTT=NA | RX=1/1 PDR=100.0%
+[2027-01-02 12:07:17.409] (+ 708.51s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=72 | T=19.31C RH=54.01% RSSI=-94dBm RTT=318.089ms | RX=57/71 PDR=80.28%
+[2027-01-02 12:07:18.706] (+ 709.81s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=2 | T=19.19C RH=54.4% RSSI=-73dBm RTT=43.048ms | RX=2/2 PDR=100.0%
+[2027-01-02 12:07:27.366] (+ 718.47s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=73 | T=19.27C RH=53.78% RSSI=-88dBm RTT=318.089ms | RX=58/72 PDR=80.56%
+[2027-01-02 12:07:39.115] (+ 730.22s) [OFFLINE] [1.1.2] CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:07:47.629] (+ 738.73s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.3s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:08:07.375] (+ 758.48s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=77; thời gian phục hồi/gián đoạn: 19.8s)
+[2027-01-02 12:08:07.375] (+ 758.48s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=77 | T=18.82C RH=54.96% RSSI=-79dBm RTT=318.089ms | RX=59/76 PDR=77.63%
+[2027-01-02 12:08:08.665] (+ 759.77s) [RECOVERY] [1.1.2] Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=7; thời gian phục hồi/gián đoạn: 29.6s)
+[2027-01-02 12:08:08.665] (+ 759.77s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=7 | T=18.77C RH=55.86% RSSI=-57dBm RTT=43.048ms | RX=3/7 PDR=42.86%
+[2027-01-02 12:08:17.328] (+ 768.43s) [WARN] [1.1] RSSI yếu: -89 dBm
+[2027-01-02 12:08:17.328] (+ 768.43s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=78 | T=18.78C RH=55.17% RSSI=-89dBm RTT=313.372ms | RX=60/77 PDR=77.92%
+[2027-01-02 12:08:18.662] (+ 769.76s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=8 | T=18.8C RH=55.89% RSSI=-55dBm RTT=12.302ms | RX=4/8 PDR=50.0%
+[2027-01-02 12:08:37.693] (+ 788.80s) [OFFLINE] [1.1] CẢNH BÁO ĐỎ: Nút 1.1 mất tín hiệu 20.4s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:08:38.695] (+ 789.80s) [OFFLINE] [1.1.2] CẢNH BÁO ĐỎ: Nút 1.1.2 mất tín hiệu 20.0s (≥ 20s) — đạt chuẩn FR-05 (< 30s)!
+[2027-01-02 12:08:38.963] (+ 790.07s) [RECOVERY] [1.1.2] Nút 1.1.2 KHÔI PHỤC ONLINE (nhận lại gói seq=10; thời gian phục hồi/gián đoạn: 0.3s)
+[2027-01-02 12:08:38.963] (+ 790.07s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=10 | T=18.87C RH=55.88% RSSI=-61dBm RTT=14.671ms | RX=5/10 PDR=50.0%
+[2027-01-02 12:08:47.312] (+ 798.41s) [RECOVERY] [1.1] Nút 1.1 KHÔI PHỤC ONLINE (nhận lại gói seq=81; thời gian phục hồi/gián đoạn: 9.6s)
+[2027-01-02 12:08:47.312] (+ 798.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=81 | T=18.73C RH=55.28% RSSI=-90dBm RTT=38.309ms | RX=61/80 PDR=76.25%
+[2027-01-02 12:08:48.689] (+ 799.79s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=11 | T=19.0C RH=55.66% RSSI=-60dBm RTT=362.053ms | RX=6/11 PDR=54.55%
+[2027-01-02 12:08:57.298] (+ 808.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=82 | T=18.61C RH=54.96% RSSI=-82dBm RTT=13.502ms | RX=62/81 PDR=76.54%
+[2027-01-02 12:08:58.667] (+ 809.77s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=12 | T=18.78C RH=55.21% RSSI=-67dBm RTT=23.099ms | RX=7/12 PDR=58.33%
+[2027-01-02 12:09:07.302] (+ 818.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=83 | T=18.51C RH=55.16% RSSI=-83dBm RTT=4.854ms | RX=63/82 PDR=76.83%
+[2027-01-02 12:09:08.721] (+ 819.82s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=13 | T=18.67C RH=55.39% RSSI=-62dBm RTT=9.371ms | RX=8/13 PDR=61.54%
+[2027-01-02 12:09:17.316] (+ 828.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=84 | T=18.47C RH=55.39% RSSI=-88dBm RTT=6.72ms | RX=64/83 PDR=77.11%
+[2027-01-02 12:09:18.751] (+ 829.85s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=14 | T=18.46C RH=55.73% RSSI=-63dBm RTT=13.349ms | RX=9/14 PDR=64.29%
+[2027-01-02 12:09:27.346] (+ 838.45s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=85 | T=18.45C RH=55.42% RSSI=-80dBm RTT=9.064ms | RX=65/84 PDR=77.38%
+[2027-01-02 12:09:28.653] (+ 839.76s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=15 | T=18.41C RH=56.15% RSSI=-62dBm RTT=89.637ms | RX=10/15 PDR=66.67%
+[2027-01-02 12:09:37.306] (+ 848.41s) [WARN] [1.1] RSSI yếu: -85 dBm
+[2027-01-02 12:09:37.306] (+ 848.41s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=86 | T=18.45C RH=55.47% RSSI=-85dBm RTT=5.991ms | RX=66/85 PDR=77.65%
+[2027-01-02 12:09:38.666] (+ 849.77s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=16 | T=18.45C RH=56.36% RSSI=-64dBm RTT=8.491ms | RX=11/16 PDR=68.75%
+[2027-01-02 12:09:47.319] (+ 858.42s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=87 | T=18.47C RH=55.41% RSSI=-82dBm RTT=6.225ms | RX=67/86 PDR=77.91%
+[2027-01-02 12:09:48.660] (+ 859.76s) [DATA] src=1.1.2 sender=1.1 hop=2 run=17176b77 seq=17 | T=18.41C RH=56.3% RSSI=-67dBm RTT=9.218ms | RX=12/17 PDR=70.59%
+[2027-01-02 12:09:55.492] (+ 866.59s) [INFO] [1.1.2] Nút 1.1.2 khởi động lượt đo mới (run 17176b77 → ceb04bf4)
+[2027-01-02 12:09:55.491] (+ 866.59s) [DATA] src=1.1.2 sender=1.1 hop=2 run=ceb04bf4 seq=1 | T=18.41C RH=56.32% RSSI=-62dBm RTT=NA | RX=1/1 PDR=100.0%
+[2027-01-02 12:09:57.299] (+ 868.40s) [DATA] src=1.1 sender=1.1 hop=1 run=38e2c38e seq=88 | T=18.48C RH=55.47% RSSI=-84dBm RTT=8.247ms | RX=68/87 PDR=78.16%
+[2027-01-02 12:10:07.097] (+ 878.20s) [INFO] [1.1] Nút 1.1 khởi động lượt đo mới (run 38e2c38e → 4b511959)
+[2027-01-02 12:10:07.097] (+ 878.20s) [DATA] src=1.1 sender=1.1 hop=1 run=4b511959 seq=1 | T=18.5C RH=55.56% RSSI=-89dBm RTT=NA | RX=1/1 PDR=100.0%
